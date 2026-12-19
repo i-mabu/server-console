@@ -1,0 +1,110 @@
+# ------------------
+# ServerPortal 設定例
+# ------------------
+# ------------------
+# パスワードは set-password コマンドで設定します。
+# トークンは環境変数から読むことを推奨します。
+# ------------------
+
+[portal]
+# ------------------
+# 待ち受け（既定はループバックのみ）
+# ------------------
+bind = "127.0.0.1"
+port = 8801
+# ------------------
+# パスワードハッシュ（未設定時はループバック専用）
+# ------------------
+password_hash = ""
+# ------------------
+# ピア参照用 API トークンの環境変数名
+# ------------------
+api_token_env = "SERVERPORTAL_API_TOKEN"
+# ------------------
+# セッション有効期間（秒）
+# ------------------
+session_ttl_seconds = 28800
+# ------------------
+# サービス操作の許可（既定は無効、opt-in）
+# ------------------
+allow_actions = false
+# ------------------
+# 表示・操作対象サービス
+# ------------------
+services = ["example.service"]
+# ------------------
+# ServerGuard 状態ディレクトリ（空なら連携なし）
+# ------------------
+guard_state_dir = "/var/lib/serverguard"
+# ------------------
+# 履歴 DB と監査ログ
+# ------------------
+history_db = "/var/lib/serverportal/history.sqlite3"
+audit_log = "/var/lib/serverportal/audit.jsonl"
+# ------------------
+# サンプリング間隔と保持日数
+# ------------------
+sample_interval_seconds = 60
+history_retention_days = 30
+# ------------------
+# HTTPS 経由なら true、ピア取得秒数、監査ログ上限
+# ------------------
+cookie_secure = false
+peer_timeout_seconds = 3.0
+audit_max_bytes = 5000000
+
+# ------------------
+# ピア Portal（任意、設定済み URL のみに接続）
+# ------------------
+[[peers]]
+name = "peer-example"
+url = "http://127.0.0.1:8802"
+token_env = "SERVERPORTAL_PEER_TOKEN"
+
+# ------------------
+# 追加機能（すべて既定無効の opt-in）
+# ------------------
+# ------------------
+# 有効化には password_hash が必須です。ターミナルはログインした人に
+# Portal 実行ユーザーと同等のシェルを渡します。ファイルは roots に
+# 列挙した範囲だけ、Docker 操作は start/stop/restart だけです。
+# 詳細と危険性は README / SECURITY.md を読んでから有効化してください。
+# ------------------
+[terminal]
+enabled = false
+shell = "/bin/bash"
+shell_args = ["-l"]
+# cwd = "/root"
+max_sessions = 3
+idle_timeout_seconds = 900
+max_lifetime_seconds = 14400
+scrollback_bytes = 262144
+
+[files]
+enabled = false
+roots = []
+allow_write = false
+max_upload_bytes = 50000000
+max_edit_bytes = 1000000
+trash = true
+
+[docker]
+enabled = false
+allow_actions = false
+command = "docker"
+timeout_seconds = 15
+
+# ------------------
+# 電源コマンド（既定無効、シャットダウンはさらに分離）
+# ------------------
+# ------------------
+# 再起動・シャットダウンの予約とキャンセル。確認モーダルで
+# ホスト名の入力が必須です。サスペンド／ハイバネートはありません。
+# ------------------
+[power]
+enabled = false
+allow_shutdown = false
+default_delay_minutes = 1
+max_delay_minutes = 1440
+command = "shutdown"
+timeout_seconds = 15

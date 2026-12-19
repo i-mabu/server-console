@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+serverguard.toml
+serverportal.toml
+serverguard-state/
+serverportal-history.sqlite3
+serverportal-audit.jsonl
+*.sqlite3
+*.jsonl
+state.json
+events.jsonl

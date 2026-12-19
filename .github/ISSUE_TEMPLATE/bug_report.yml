@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a bug in ServerPortal or ServerGuard
+labels: [bug]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [ServerPortal, ServerGuard, docs/CI]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release version or commit, and Python version
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, bind method, enabled features, run user. Do not paste real hostnames, IPs, tailnet names, passwords, or webhook URLs.
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior
+    validations:
+      required: true

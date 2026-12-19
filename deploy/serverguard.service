@@ -1,0 +1,19 @@
+# ------------------
+# ServerGuard systemd unit 例（oneshot）
+# ------------------
+# ------------------
+# 配置先に合わせて WorkingDirectory と ExecStart を調整してください。
+# ------------------
+[Unit]
+Description=ServerGuard check run
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/serverportal-serverguard
+ExecStart=/usr/bin/python3 -m serverguard run --config /etc/serverportal-serverguard/serverguard.toml
+EnvironmentFile=-/etc/serverportal-serverguard/serverguard.env
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/serverguard

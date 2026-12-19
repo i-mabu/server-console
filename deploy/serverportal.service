@@ -1,0 +1,24 @@
+# ------------------
+# ServerPortal systemd unit 例
+# ------------------
+# ------------------
+# 配置先に合わせて WorkingDirectory と ExecStart を調整してください。
+# ------------------
+[Unit]
+Description=ServerPortal
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/serverportal-serverguard
+ExecStart=/usr/bin/python3 -m serverportal serve --config /etc/serverportal-serverguard/serverportal.toml
+EnvironmentFile=-/etc/serverportal-serverguard/serverportal.env
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/serverportal
+
+[Install]
+WantedBy=multi-user.target

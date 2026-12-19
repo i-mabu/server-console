@@ -1,0 +1,171 @@
+# ------------------
+# ServerGuard 設定例（全種別）
+# ------------------
+# ------------------
+# 必要なチェックだけ残し、不要なものは削除してください。
+# 秘密値は url_env で環境変数から読むことを推奨します。
+# ------------------
+
+[guard]
+# ------------------
+# 状態ファイルの置き場所
+# ------------------
+state_dir = "/var/lib/serverguard"
+# ------------------
+# 連続失敗が何回で障害確定か
+# ------------------
+failure_threshold = 3
+# ------------------
+# 対処・通知の最短間隔（秒）
+# ------------------
+cooldown_seconds = 300
+
+# ------------------
+# ディスク使用率
+# ------------------
+[[checks]]
+name = "disk-root"
+type = "disk"
+path = "/"
+threshold_percent = 90
+
+# ------------------
+# inode 使用率
+# ------------------
+[[checks]]
+name = "inode-root"
+type = "inode"
+path = "/"
+threshold_percent = 90
+
+# ------------------
+# メモリ使用率
+# ------------------
+[[checks]]
+name = "memory"
+type = "memory"
+threshold_percent = 95
+
+# ------------------
+# swap 使用率
+# ------------------
+[[checks]]
+name = "swap"
+type = "swap"
+threshold_percent = 90
+
+# ------------------
+# load average（CPU 1 台あたり）
+# ------------------
+[[checks]]
+name = "load"
+type = "load"
+threshold_per_cpu = 2.0
+
+# ------------------
+# CPU 使用率
+# ------------------
+[[checks]]
+name = "cpu"
+type = "cpu"
+threshold_percent = 95
+sample_seconds = 0.5
+
+# ------------------
+# systemd サービス＋対処（対処は opt-in）
+# ------------------
+[[checks]]
+name = "example-service"
+type = "systemd"
+unit = "example.service"
+[checks.action]
+type = "systemd_restart"
+unit = "example.service"
+enabled = false
+max_actions = 3
+
+# ------------------
+# プロセス存在（名前・コマンドライン部分一致）
+# ------------------
+[[checks]]
+name = "example-process"
+type = "process"
+pattern = "example-daemon"
+
+# ------------------
+# TCP 接続
+# ------------------
+[[checks]]
+name = "tcp-local"
+type = "tcp_connect"
+host = "127.0.0.1"
+port = 8080
+timeout_seconds = 5
+
+# ------------------
+# TCP 待ち受け
+# ------------------
+[[checks]]
+name = "listen-local"
+type = "tcp_listen"
+port = 8080
+
+# ------------------
+# HTTP ステータス＋キーワード＋証明書期限
+# ------------------
+[[checks]]
+name = "web-health"
+type = "http"
+url = "https://example.com/healthz"
+expect_status = 200
+keyword = "ok"
+cert_warn_days = 14
+timeout_seconds = 10
+
+# ------------------
+# ファイル／ログサイズ＋truncate 対処（opt-in）
+# ------------------
+[[checks]]
+name = "app-log-size"
+type = "file_size"
+path = "/var/log/example/app.log"
+max_bytes = 104857600
+[checks.action]
+type = "truncate_file"
+path = "/var/log/example/app.log"
+enabled = false
+max_actions = 1
+
+# ------------------
+# ファイル更新経過（バックアップ鮮度など）
+# ------------------
+[[checks]]
+name = "backup-freshness"
+type = "file_age"
+path = "/var/backups/example/latest.tar.gz"
+max_age_seconds = 90000
+
+# ------------------
+# 設定済みコマンドの終了コード（shell 不使用）
+# ------------------
+[[checks]]
+name = "custom-command"
+type = "command"
+argv = ["/usr/local/bin/example-check", "--quiet"]
+expect_exit_code = 0
+timeout_seconds = 30
+
+# ------------------
+# pm2 対処の例は docs/config.md を参照
+# 通知: Discord（URL は環境変数から）
+# ------------------
+[[notifications]]
+type = "discord"
+url_env = "SERVERGUARD_WEBHOOK_URL"
+events = ["failure", "recovery", "action"]
+timeout_seconds = 10
+
+# ------------------
+# 通知: Slack の例は docs/config.md を参照
+# 通知: generic JSON の例は docs/config.md を参照
+# ------------------

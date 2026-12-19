@@ -1,0 +1,14 @@
+# ------------------
+# ServerGuard 定期実行タイマー例
+# ------------------
+[Unit]
+Description=Run ServerGuard every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=10s
+Unit=serverguard.service
+
+[Install]
+WantedBy=timers.target
