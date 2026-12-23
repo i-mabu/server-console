@@ -1,6 +1,4 @@
-# ------------------
-# ServerPortal テスト
-# ------------------
+# 🧪 ServerPortal テスト
 """認証・設定検証・HTTP API をローカルサーバーで検証する。"""
 
 from __future__ import annotations
@@ -211,9 +209,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-# ------------------
-# 操作有効時の CSRF テスト
-# ------------------
+# 🧪 操作有効時の CSRF テスト
 class ActionCsrfTest(unittest.TestCase):
     def test_action_without_csrf_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,6 +1,4 @@
-# ------------------
-# 設定の読み込みと検証
-# ------------------
+# ⚙️ 設定の読み込みと検証
 """TOML 設定の読み込みと検証を行う。秘密値は設定ファイルに直書きせず
 環境変数参照（url_env）を推奨する。検証エラーに秘密値を含めない。"""
 
@@ -43,9 +41,7 @@ class ConfigError(Exception):
     """設定エラー。"""
 
 
-# ------------------
-# 基本ヘルパー
-# ------------------
+# 📌 基本ヘルパー
 def _require(cond: bool, message: str) -> None:
     if not cond:
         raise ConfigError(message)
@@ -55,9 +51,7 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-# ------------------
-# 設定読み込み
-# ------------------
+# ⚙️ 設定読み込み
 def load_config(path: str | Path) -> dict[str, Any]:
     p = Path(path)
     if not p.is_file():
@@ -291,57 +285,37 @@ def _validate_notification(index: int, note: Any,
                  f"{where}.timeout_seconds は正の数値にしてください")
 
 
-# ------------------
-# 既定設定テンプレート
-# ------------------
-EXAMPLE_CONFIG = '''# ------- ServerGuard 設定例 -----------
-# ------------------
-# このファイルをコピーして編集してください。秘密値は url_env で
+# ⚙️ 既定設定テンプレート
+EXAMPLE_CONFIG = '''# ⚙️ ServerGuard 設定例
+# 🔐 このファイルをコピーして編集してください。秘密値は url_env で
 # 環境変数から読むことを推奨します（ファイルに直書きしない）。
-# ------------------
 
 [guard]
-# ------------------
-# 状態ファイルの置き場所（state.json / events.jsonl）
-# ------------------
+# 📁 状態ファイルの置き場所（state.json / events.jsonl）
 state_dir = "./serverguard-state"
-# ------------------
-# 何回連続で失敗したら障害とみなすか
-# ------------------
+# ⚠️ 何回連続で失敗したら障害とみなすか
 failure_threshold = 3
-# ------------------
-# 対処・通知の最短間隔（秒）
-# ------------------
+# 📨 対処・通知の最短間隔（秒）
 cooldown_seconds = 300
-# ------------------
-# イベント履歴のローテーション上限（0 で無効）
-# ------------------
+# 📝 イベント履歴のローテーション上限（0 で無効）
 events_max_bytes = 5000000
 events_keep = 3
 
-# ------------------
-# ディスク使用率チェック
-# ------------------
+# 📌 ディスク使用率チェック
 [[checks]]
 name = "disk-root"
 type = "disk"
 path = "/"
 threshold_percent = 90
 
-# ------------------
-# メモリ使用率チェック
-# ------------------
+# ⚡ メモリ使用率チェック
 [[checks]]
 name = "memory"
 type = "memory"
 threshold_percent = 95
 
-# ------------------
-# 追加チェック・対処・通知の書き方
-# ------------------
-# ------------------
-# HTTP チェック、systemd チェック＋対処、Webhook 通知などの
+# 📨 追加チェック・対処・通知の書き方
+# 🌐 HTTP チェック、systemd チェック＋対処、Webhook 通知などの
 # 具体例は docs/config.md と config/serverguard.example.toml を
 # 参照してください。対処は enabled = true を明示したときだけ動きます。
-# ------------------
 '''

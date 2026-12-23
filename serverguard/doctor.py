@@ -1,6 +1,4 @@
-# ------------------
-# 運用診断（doctor）
-# ------------------
+# 📌 運用診断（doctor）
 """設定・権限・依存コマンド・状態の鮮度を読み取り専用で診断する。
 チェック実行・対処・通知は一切行わない。秘密値は表示しない。"""
 
@@ -76,9 +74,7 @@ def run_doctor(cfg: dict[str, Any],
                f"{size} バイト"
                + (f"（上限 {max_bytes} でローテーション）"
                   if max_bytes else "（ローテーション無効）"))
-    # ------------------
-    # チェック種別ごとの依存コマンド
-    # ------------------
+    # 🤖 チェック種別ごとの依存コマンド
     types = {c["type"] for c in cfg["checks"]}
     if "systemd" in types:
         found = shutil.which("systemctl")

@@ -1,6 +1,4 @@
-# ------------------
-# HTTP サーバーと API
-# ------------------
+# 🌐 HTTP サーバーと API
 """標準ライブラリ http.server による実装。認証・CSRF・セキュリティ
 ヘッダー・監査ログを含む。ターミナル・ファイルマネージャー・
 Docker・電源コマンドは既定無効の明示 opt-in で、セッション認証必須
@@ -40,9 +38,7 @@ from .web import INDEX_HTML, LOGIN_HTML
 SESSION_COOKIE = "serverportal_session"
 
 
-# ------------------
-# アプリケーション状態
-# ------------------
+# 🔄 アプリケーション状態
 class PortalApp:
     def __init__(self, cfg: dict[str, Any]) -> None:
         self.cfg = cfg
@@ -55,13 +51,9 @@ class PortalApp:
             float(cfg["sample_interval_seconds"]),
             float(cfg["history_retention_days"]))
         self._audit_lock = threading.Lock()
-        # ------------------
-        # 追加機能（既定無効の opt-in）
-        # ------------------
+        # 📌 追加機能（既定無効の opt-in）
         terminal_cfg = dict(cfg.get("terminal", {}))
-        # ------------------
-        # Portal の秘密値をシェルへ継承させない
-        # ------------------
+        # 🔐 Portal の秘密値をシェルへ継承させない
         exclude = [str(cfg.get("api_token_env", ""))]
         exclude += [str(p.get("token_env", ""))
                     for p in cfg.get("peers", [])]
@@ -120,9 +112,7 @@ class PortalApp:
         with self._audit_lock:
             if str(path.parent):
                 path.parent.mkdir(parents=True, exist_ok=True)
-            # ------------------
-            # 上限超過時は 1 世代だけ退避
-            # ------------------
+            # 📌 上限超過時は 1 世代だけ退避
             max_bytes = int(self.cfg.get("audit_max_bytes", 5_000_000))
             try:
                 if max_bytes > 0 and path.is_file() \
@@ -210,9 +200,7 @@ class PortalApp:
         }
 
 
-# ------------------
-# リクエストハンドラー
-# ------------------
+# 🌐 リクエストハンドラー
 def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         server_version = "ServerPortal"
@@ -222,9 +210,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
         def log_message(self, format: str, *args: Any) -> None:
             return
 
-        # ------------------
-        # 応答ヘルパー
-        # ------------------
+        # 📌 応答ヘルパー
         def _send(self, status: int, body: bytes,
                   content_type: str,
                   extra_headers: dict[str, str] | None = None) -> None:
@@ -266,9 +252,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             headers.update(extra_headers or {})
             self._send(303, b"", "text/plain; charset=utf-8", headers)
 
-        # ------------------
-        # 認証ヘルパー
-        # ------------------
+        # 🔐 認証ヘルパー
         def _session_token(self) -> str | None:
             raw = self.headers.get("Cookie", "")
             jar = cookies.SimpleCookie()
@@ -337,9 +321,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             return self.client_address[0] if self.client_address else ""
 
         def _owner(self) -> str:
-            # ------------------
-            # セッショントークン自体は保持せずハッシュで識別
-            # ------------------
+            # 🔐 セッショントークン自体は保持せずハッシュで識別
             token = self._session_token() or "local"
             return hashlib.sha256(token.encode()).hexdigest()
 
@@ -364,9 +346,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                              "message": "CSRF トークンが不正です"})
             return False
 
-        # ------------------
-        # GET
-        # ------------------
+        # 📌 GET
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             path = parsed.path
@@ -404,9 +384,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                     csrf_token="" if via_token else csrf))
                 return
             if path == "/api/v1/overview":
-                # ------------------
-                # summary と同じ認証（セッション or トークン）
-                # ------------------
+                # 🔐 summary と同じ認証（セッション or トークン）
                 via_token = self._api_token_ok() and not self._session()
                 peers = None if via_token else fetch_peers(
                     app.cfg.get("peers", []),
@@ -474,17 +452,13 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 return
             self._json(404, {"error": "not_found"})
 
-        # ------------------
-        # ターミナル（GET）
-        # ------------------
+        # 📌 ターミナル（GET）
         def _handle_terminal_get(self, path: str,
                                  query: dict[str, list[str]]) -> None:
             if not self._require_feature("terminal"):
                 return
             parts = path.strip("/").split("/")
-            # ------------------
-            # /api/v1/terminal/sessions/<id>/output
-            # ------------------
+            # 🌐 /api/v1/terminal/sessions/<id>/output
             if len(parts) == 6 and parts[3] == "sessions" \
                     and parts[5] == "output":
                 try:
@@ -500,9 +474,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 return
             self._json(404, {"error": "not_found"})
 
-        # ------------------
-        # ファイル（GET）
-        # ------------------
+        # 📁 ファイル（GET）
         def _handle_files_get(self, path: str,
                               query: dict[str, list[str]]) -> None:
             if not self._require_feature("files"):
@@ -572,9 +544,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                         break
                     self.wfile.write(chunk)
 
-        # ------------------
-        # Docker（GET）
-        # ------------------
+        # 📌 Docker（GET）
         def _handle_docker_get(self, path: str,
                                query: dict[str, list[str]]) -> None:
             if not self._require_feature("docker"):
@@ -615,9 +585,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                                         "message": str(exc)})
 
 
-        # ------------------
-        # 電源コマンド（GET）
-        # ------------------
+        # 🤖 電源コマンド（GET）
         def _handle_power_get(self, path: str) -> None:
             if not self._require_feature("power"):
                 return
@@ -632,9 +600,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             else:
                 self._json(404, {"error": "not_found"})
 
-        # ------------------
-        # POST
-        # ------------------
+        # 📌 POST
         def do_POST(self) -> None:
             path = urlparse(self.path).path
             if path == "/login":
@@ -671,9 +637,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 return
             self._json(404, {"error": "not_found"})
 
-        # ------------------
-        # ターミナル（POST）
-        # ------------------
+        # 📌 ターミナル（POST）
         def _handle_terminal_post(self, path: str) -> None:
             if not self._require_feature("terminal"):
                 return
@@ -723,9 +687,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 return
             self._json(404, {"error": "not_found"})
 
-        # ------------------
-        # ファイル（POST）
-        # ------------------
+        # 📁 ファイル（POST）
         def _handle_files_post(self, path: str,
                                query: dict[str, list[str]]) -> None:
             if not self._require_feature("files"):
@@ -820,9 +782,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                        "size": len(body), "client": self._client()})
             self._json(200, result)
 
-        # ------------------
-        # Docker（POST）
-        # ------------------
+        # 📌 Docker（POST）
         def _handle_docker_post(self, path: str) -> None:
             if not self._require_feature("docker"):
                 return
@@ -856,14 +816,10 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             self._json(200, result)
 
 
-        # ------------------
-        # 電源コマンド（POST）
-        # ------------------
-        # ------------------
-        # セッション＋CSRF 必須（API トークン不可）。再起動／
+        # 🤖 電源コマンド（POST）
+        # 🔐 セッション＋CSRF 必須（API トークン不可）。再起動／
         # シャットダウンはホスト名のタイプ入力を必須とし、
         # シャットダウンは allow_shutdown 時のみ許可する。
-        # ------------------
         def _handle_power_post(self, path: str) -> None:
             if not self._require_feature("power"):
                 return
@@ -998,9 +954,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-# ------------------
-# サーバー起動
-# ------------------
+# 🚀 サーバー起動
 def serve(cfg: dict[str, Any]) -> int:
     app = PortalApp(cfg)
     for warning in cfg.get("warnings", []):

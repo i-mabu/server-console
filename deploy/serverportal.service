@@ -1,9 +1,5 @@
-# ------------------
-# ServerPortal systemd unit 例
-# ------------------
-# ------------------
-# 配置先に合わせて WorkingDirectory と ExecStart を調整してください。
-# ------------------
+# 📌 ServerPortal systemd unit 例
+# 📌 配置先に合わせて WorkingDirectory と ExecStart を調整してください。
 [Unit]
 Description=ServerPortal
 After=network.target

@@ -1,6 +1,4 @@
-# ------------------
-# ターミナル問い合わせ応答テスト
-# ------------------
+# 🧪 ターミナル問い合わせ応答テスト
 """WebターミナルのDSR/DA等の応答をNodeで実行して検証する。"""
 
 from __future__ import annotations
@@ -23,8 +21,8 @@ ESC = "\u001b"
 def run_harness(cases: list[str]) -> list[dict]:
     """埋め込みJSのターミナル部を切り出してNodeで実行する。"""
     script = INDEX_HTML.rsplit("<script>", 1)[1].split("</script>")[0]
-    start = script.index("// ------------------\n// ターミナル")
-    end = script.index("// ------------------\n// ファイルマネージャー")
+    start = script.index("// 📌 ターミナル")
+    end = script.index("// 📁 ファイルマネージャー")
     section = script[start:end]
     harness = (
         "const document = {getElementById: function () { return null; },"
@@ -55,9 +53,7 @@ def run_harness(cases: list[str]) -> list[dict]:
 
 @unittest.skipUnless(shutil.which("node"), "node がありません")
 class TerminalQueryTest(unittest.TestCase):
-    # ------------------
-    # DSR（カーソル位置報告）
-    # ------------------
+    # 🚃 DSR（カーソル位置報告）
     def test_dsr_at_start_and_after_text(self):
         results = run_harness([
             f"{ESC}[6n",
@@ -89,9 +85,7 @@ class TerminalQueryTest(unittest.TestCase):
         self.assertEqual(results[1]["reply"], f"{ESC}[3;4R")
         self.assertEqual(results[2]["reply"], f"{ESC}[3;4R")
 
-    # ------------------
-    # DA・状態問い合わせ
-    # ------------------
+    # 🔄 DA・状態問い合わせ
     def test_device_attributes_and_status(self):
         results = run_harness([
             f"{ESC}[c{ESC}[>c{ESC}[=c",
@@ -106,9 +100,7 @@ class TerminalQueryTest(unittest.TestCase):
             f"{ESC}[0n{ESC}[?1;1;1R{ESC}[?13n")
         self.assertEqual(results[2]["reply"], f"{ESC}[?62;22c")
 
-    # ------------------
-    # その他の問い合わせ
-    # ------------------
+    # 📌 その他の問い合わせ
     def test_misc_queries(self):
         results = run_harness([
             f"{ESC}[>q{ESC}[?u{ESC}[18t{ESC}[?2026$p",
@@ -129,9 +121,7 @@ class TerminalQueryTest(unittest.TestCase):
             f"{ESC}P0+r{ESC}\\{ESC}P0$r{ESC}\\")
         self.assertEqual(results[3]["reply"], f"{ESC}]52;c;\a")
 
-    # ------------------
-    # 問い合わせでない出力は応答しない
-    # ------------------
+    # 📌 問い合わせでない出力は応答しない
     def test_no_reply_for_plain_output(self):
         results = run_harness([
             f"{ESC}[31mred{ESC}[0m plain\r\n",

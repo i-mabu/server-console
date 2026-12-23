@@ -1,6 +1,4 @@
-# ------------------
-# サーバー概要テスト
-# ------------------
+# 🧪 サーバー概要テスト
 """概要パーサー、コレクタのキャッシュ、API 認証を検証する。"""
 
 from __future__ import annotations
@@ -34,9 +32,7 @@ from serverportal.server import PortalApp, make_handler
 from tests.test_serverportal import make_cfg
 
 
-# ------------------
-# パーサー
-# ------------------
+# 📌 パーサー
 class ParserTest(unittest.TestCase):
     def test_os_release(self):
         info = parse_os_release(
@@ -106,9 +102,7 @@ class ParserTest(unittest.TestCase):
             "pkg-b.noarch 2.0 updates\n"), 2)
 
 
-# ------------------
-# コレクタ
-# ------------------
+# 📌 コレクタ
 class CollectorTest(unittest.TestCase):
     def _collector(self, calls):
         files = {
@@ -178,17 +172,13 @@ class CollectorTest(unittest.TestCase):
         self.assertTrue(overview["features"]["terminal"])
         self.assertEqual(overview["versions"]["guard"], "1.4.0")
         self.assertEqual(overview["boot_time"], 1700000000)
-        # ------------------
-        # 2 回目はキャッシュで外部コマンドを叩かない
-        # ------------------
+        # 🤖 2 回目はキャッシュで外部コマンドを叩かない
         call_count = len(calls)
         collector.collect(metrics, guard, features, [], 0, docker)
         self.assertEqual(len(calls), call_count)
 
 
-# ------------------
-# Guard バージョン記録
-# ------------------
+# 📝 Guard バージョン記録
 class GuardVersionTest(unittest.TestCase):
     def test_state_records_guard_version(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -199,9 +189,7 @@ class GuardVersionTest(unittest.TestCase):
             self.assertEqual(summary["guard_version"], guard_version)
 
 
-# ------------------
-# API
-# ------------------
+# 🌐 API
 class OverviewApiTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -258,9 +246,7 @@ class OverviewApiTest(unittest.TestCase):
             "/api/v1/overview",
             headers={"Authorization": "Bearer peer-secret-token"})
         self.assertEqual(status, 200)
-        # ------------------
-        # トークン経由ではピア集約しない（再帰防止）
-        # ------------------
+        # 🔐 トークン経由ではピア集約しない（再帰防止）
         self.assertIsNone(json.loads(body)["peers"]["ok"])
 
 

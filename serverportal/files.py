@@ -1,6 +1,4 @@
-# ------------------
-# ファイルマネージャー（バックエンド）
-# ------------------
+# 📁 ファイルマネージャー（バックエンド）
 """設定されたルート配下だけを操作するファイルマネージャー。
 
 パスはルートからの相対 POSIX 形式（"" はルート自体）で受け取り、
@@ -22,17 +20,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-# ------------------
-# 定数
-# ------------------
+# 🧩 定数
 _TRASH_DIR_NAME = ".serverportal-trash"
 _TMP_PREFIX = ".serverportal-tmp-"
 _SORTS = ("name", "size", "mtime")
 
 
-# ------------------
-# 例外
-# ------------------
+# ⚠️ 例外
 class FileError(Exception):
     """ファイル操作エラー。HTTP ステータス相当の ``status`` を持つ。"""
 
@@ -42,9 +36,7 @@ class FileError(Exception):
         self.message = message
 
 
-# ------------------
-# OS エラーの変換
-# ------------------
+# ⚠️ OS エラーの変換
 def _os_error(exc: OSError, rel: str) -> FileError:
     """OSError を FileError に変換する。実パスは含めない。"""
     label = f": {rel}" if rel else ""
@@ -59,9 +51,7 @@ def _os_error(exc: OSError, rel: str) -> FileError:
     return FileError(500, f"ファイル操作に失敗しました{label}")
 
 
-# ------------------
-# ファイルマネージャー本体
-# ------------------
+# 📁 ファイルマネージャー本体
 class FileManager:
     """cfg の ``roots`` 配下に閉じたファイル操作を提供する。
 
@@ -94,9 +84,7 @@ class FileManager:
             base = os.path.basename(root.rstrip("/")) or "/"
             self._roots.append((real, base))
 
-    # ------------------
-    # 設定値の検証
-    # ------------------
+    # ⚙️ 設定値の検証
     @staticmethod
     def _limit(value: Any, key: str) -> int:
         if isinstance(value, bool) or not isinstance(value, int) \
@@ -104,9 +92,7 @@ class FileManager:
             raise ValueError(f"files.{key} は 0 以上の整数にしてください")
         return value
 
-    # ------------------
-    # 共通チェック
-    # ------------------
+    # 📌 共通チェック
     def _require_enabled(self) -> None:
         if not self.enabled:
             raise FileError(403, "ファイルマネージャーは無効です")
@@ -123,9 +109,7 @@ class FileManager:
             raise FileError(404, "ルートが見つかりません")
         return self._roots[root_id][0]
 
-    # ------------------
-    # ルート一覧（実パスは返さない）
-    # ------------------
+    # 📁 ルート一覧（実パスは返さない）
     def roots_info(self) -> list[dict[str, Any]]:
         self._require_enabled()
         used: set[str] = set()
@@ -140,9 +124,7 @@ class FileManager:
             info.append({"id": root_id, "name": name})
         return info
 
-    # ------------------
-    # 相対パスの正規化
-    # ------------------
+    # 📁 相対パスの正規化
     @staticmethod
     def _components(path: Any) -> list[str]:
         """相対 POSIX パスを要素列へ正規化する。
@@ -173,9 +155,7 @@ class FileManager:
     def _rel(components: list[str]) -> str:
         return "/".join(components)
 
-    # ------------------
-    # ルート内包チェック
-    # ------------------
+    # 🧭 ルート内包チェック
     @staticmethod
     def _inside(root: Path, real: Path) -> bool:
         return real == root or root in real.parents
@@ -212,9 +192,7 @@ class FileManager:
                      f"{self._rel(parent_components)}")
         return parent_real, parent_real / name
 
-    # ------------------
-    # 一覧
-    # ------------------
+    # 📌 一覧
     def list(self, root_id: Any, path: str = "",
              show_hidden: bool = False,
              sort: str = "name") -> dict[str, Any]:
@@ -244,9 +222,7 @@ class FileManager:
         return {"root": root_id, "path": rel, "parent": parent,
                 "entries": entries}
 
-    # ------------------
-    # 一覧の 1 件分
-    # ------------------
+    # 📌 一覧の 1 件分
     @staticmethod
     def _entry_info(entry: os.DirEntry[str],
                     hidden: bool) -> dict[str, Any]:
@@ -281,9 +257,7 @@ class FileManager:
             "link_target_type": link_target_type,
         }
 
-    # ------------------
-    # 並び順（ディレクトリ優先）
-    # ------------------
+    # 📁 並び順（ディレクトリ優先）
     @staticmethod
     def _sort_key(entry: dict[str, Any], sort: str) -> tuple:
         group = 0 if entry["type"] == "dir" else 1
@@ -294,9 +268,7 @@ class FileManager:
             return (group, -entry["mtime"], *name_key)
         return (group, *name_key)
 
-    # ------------------
-    # テキスト読み込み
-    # ------------------
+    # 📁 テキスト読み込み
     def read_text(self, root_id: Any, path: str) -> dict[str, Any]:
         root = self._root(root_id)
         components = self._components(path)
@@ -335,9 +307,7 @@ class FileManager:
         return {"path": rel, "content": content, "size": len(data),
                 "mtime": info.st_mtime}
 
-    # ------------------
-    # ダウンロード対象
-    # ------------------
+    # 📌 ダウンロード対象
     def download_target(self, root_id: Any,
                         path: str) -> tuple[Path, str, int]:
         root = self._root(root_id)
@@ -359,9 +329,7 @@ class FileManager:
             raise _os_error(exc, rel) from exc
         return real, components[-1], size
 
-    # ------------------
-    # 書き込み先の決定（リンク末尾の扱い）
-    # ------------------
+    # 📁 書き込み先の決定（リンク末尾の扱い）
     def _dest_file(self, root: Path, parent_real: Path, name: str,
                    rel: str, overwrite: bool) -> tuple[Path, int | None]:
         """書込先実パスと保持すべき mode（新規なら None）を返す。
@@ -394,9 +362,7 @@ class FileManager:
             raise FileError(409, f"既に存在します: {rel}")
         return target, stat.S_IMODE(target.stat().st_mode)
 
-    # ------------------
-    # 原子書込
-    # ------------------
+    # 📌 原子書込
     @staticmethod
     def _atomic_write(dest: Path, data: bytes,
                       mode: int | None, rel: str) -> float:
@@ -422,9 +388,7 @@ class FileManager:
                 except OSError:
                     pass
 
-    # ------------------
-    # テキスト書き込み
-    # ------------------
+    # 📁 テキスト書き込み
     def write_text(self, root_id: Any, path: str, content: str,
                    overwrite: bool = False) -> dict[str, Any]:
         self._require_write()
@@ -446,9 +410,7 @@ class FileManager:
         mtime = self._atomic_write(dest, data, mode, rel)
         return {"path": rel, "size": len(data), "mtime": mtime}
 
-    # ------------------
-    # アップロード
-    # ------------------
+    # 📌 アップロード
     def upload(self, root_id: Any, path: str, filename: str,
                data: bytes, overwrite: bool = False) -> dict[str, Any]:
         self._require_write()
@@ -475,9 +437,7 @@ class FileManager:
         return {"path": rel, "name": name, "size": len(payload),
                 "mtime": mtime}
 
-    # ------------------
-    # ファイル名のサニタイズ
-    # ------------------
+    # 📁 ファイル名のサニタイズ
     @staticmethod
     def _sanitize_filename(filename: Any) -> str:
         if not isinstance(filename, str) or not filename \
@@ -487,9 +447,7 @@ class FileManager:
             raise FileError(400, "ファイル名が不正です")
         return filename
 
-    # ------------------
-    # ディレクトリ作成
-    # ------------------
+    # 📁 ディレクトリ作成
     def mkdir(self, root_id: Any, path: str) -> dict[str, Any]:
         self._require_write()
         root = self._root(root_id)
@@ -506,9 +464,7 @@ class FileManager:
             raise _os_error(exc, rel) from exc
         return {"path": rel}
 
-    # ------------------
-    # リネーム・移動（同一ルート内）
-    # ------------------
+    # 🧭 リネーム・移動（同一ルート内）
     def rename(self, root_id: Any, path: str,
                new_path: str) -> dict[str, Any]:
         self._require_write()
@@ -537,9 +493,7 @@ class FileManager:
             raise _os_error(exc, rel) from exc
         return {"path": new_rel, "old_path": rel}
 
-    # ------------------
-    # 削除（ゴミ箱／完全削除）
-    # ------------------
+    # 📌 削除（ゴミ箱／完全削除）
     def delete(self, root_id: Any, path: str,
                recursive: bool = False,
                permanent: bool = False) -> dict[str, Any]:
@@ -572,9 +526,7 @@ class FileManager:
         self._delete_permanent(target, is_dir, recursive, rel)
         return {"trashed": False, "path": rel, "trash_path": None}
 
-    # ------------------
-    # 完全削除の実処理
-    # ------------------
+    # 🔧 完全削除の実処理
     @staticmethod
     def _delete_permanent(target: Path, is_dir: bool,
                           recursive: bool, rel: str) -> None:
@@ -588,9 +540,7 @@ class FileManager:
         except OSError as exc:
             raise _os_error(exc, rel) from exc
 
-    # ------------------
-    # ゴミ箱への移動
-    # ------------------
+    # 📌 ゴミ箱への移動
     def _move_to_trash(self, root: Path, target: Path, name: str,
                        rel: str) -> str:
         trash_dir = root / _TRASH_DIR_NAME
@@ -621,9 +571,7 @@ class FileManager:
             self._move_cross_device(target, dest, rel)
         return f"{_TRASH_DIR_NAME}/{candidate}"
 
-    # ------------------
-    # 別デバイス間の移動（マウント跨ぎ）
-    # ------------------
+    # 📌 別デバイス間の移動（マウント跨ぎ）
     @staticmethod
     def _move_cross_device(target: Path, dest: Path, rel: str) -> None:
         try:

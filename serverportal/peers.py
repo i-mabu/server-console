@@ -1,6 +1,4 @@
-# ------------------
-# ピア Portal 集約
-# ------------------
+# 📌 ピア Portal 集約
 """設定済みピア Portal の /api/v1/summary をトークン付きで取得する。
 設定に無い URL へは一切接続しない。リダイレクトは追わない
 （トークンを別ホストへ送らないため）。タイムアウト必須、失敗しても
@@ -19,9 +17,7 @@ from typing import Any
 from . import __version__
 
 
-# ------------------
-# リダイレクト禁止オープナー
-# ------------------
+# 📌 リダイレクト禁止オープナー
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -70,9 +66,7 @@ def fetch_peers(peers: list[dict[str, Any]],
                 timeout: float = 3.0) -> list[dict[str, Any]]:
     if not peers:
         return []
-    # ------------------
-    # 並列取得（1 台の遅延で全体を待たせない）
-    # ------------------
+    # 📌 並列取得（1 台の遅延で全体を待たせない）
     workers = min(len(peers), 16)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(lambda p: _fetch_one(p, timeout), peers))

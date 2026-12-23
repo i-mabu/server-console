@@ -1,6 +1,4 @@
-# ------------------
-# サーバー電源コマンド（再起動・シャットダウン）
-# ------------------
+# 🤖 サーバー電源コマンド（再起動・シャットダウン）
 """systemd の ``shutdown`` コマンドを argv 実行（shell 不使用）して
 再起動・シャットダウンの予約とキャンセルを行う。既定無効の明示
 opt-in で、シャットダウンはさらに ``allow_shutdown`` で分離する。
@@ -19,37 +17,25 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-# ------------------
-# runner の型（テストでは差し替え可能）
-# ------------------
-# ------------------
-# runner(argv, timeout) -> (終了コード, stdout, stderr) を返す
+# 🧪 runner の型（テストでは差し替え可能）
+# 🧹 runner(argv, timeout) -> (終了コード, stdout, stderr) を返す
 # 呼び出し可能オブジェクト。既定は subprocess.run による実行。
 # テストでは偽コマンド／モックに差し替え、本物の電源操作はしない。
-# ------------------
 Runner = Callable[[list[str], float], tuple[int, str, str]]
 
-# ------------------
-# 定数
-# ------------------
+# 🧩 定数
 _DEFAULT_COMMAND = "shutdown"
 _DEFAULT_SCHEDULED_PATH = "/run/systemd/shutdown/scheduled"
 _DEFAULT_TIMEOUT_SECONDS = 15.0
 _MESSAGE_MAX_CHARS = 200
 _STDERR_SUMMARY_CHARS = 300
-# ------------------
-# 制御文字（改行・タブ含む）は理由メッセージから除去する
-# ------------------
+# 📨 制御文字（改行・タブ含む）は理由メッセージから除去する
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
-# ------------------
-# stderr 要約に秘密を混ぜないためのマスク
-# ------------------
+# 🔐 stderr 要約に秘密を混ぜないためのマスク
 _SECRET_TEXT_RE = re.compile(
     r"(?i)((?:--?)?[\w\-]*(?:password|passwd|token|secret"
     r"|api[-_]?key|auth)[\w\-]*(?:=|\s+))\S+")
-# ------------------
-# 予約ファイルの MODE 値と操作名の対応
-# ------------------
+# 📁 予約ファイルの MODE 値と操作名の対応
 _MODE_ACTIONS = {
     "reboot": "reboot",
     "poweroff": "shutdown",
@@ -58,9 +44,7 @@ _MODE_ACTIONS = {
 }
 
 
-# ------------------
-# エラー型
-# ------------------
+# ⚠️ エラー型
 class PowerError(Exception):
     """電源操作のエラー。status は HTTP ステータス相当の整数。"""
 
@@ -70,9 +54,7 @@ class PowerError(Exception):
         self.message = message
 
 
-# ------------------
-# 理由メッセージの検証・整形
-# ------------------
+# 🧪 理由メッセージの検証・整形
 def sanitize_message(value: Any) -> str:
     """理由メッセージを検証して整形する。不正なら PowerError。
 
@@ -91,9 +73,7 @@ def sanitize_message(value: Any) -> str:
     return cleaned
 
 
-# ------------------
-# 遅延（分）の検証
-# ------------------
+# 🧪 遅延（分）の検証
 def validate_delay(value: Any, max_delay_minutes: int) -> int:
     """遅延分を検証する。0 は即時。"""
     if isinstance(value, bool) or not isinstance(value, int):
@@ -105,9 +85,7 @@ def validate_delay(value: Any, max_delay_minutes: int) -> int:
     return value
 
 
-# ------------------
-# shutdown argv の組み立て
-# ------------------
+# 📌 shutdown argv の組み立て
 def build_schedule_argv(command: str, action: str, delay_minutes: int,
                         message: str) -> list[str]:
     """予約用 argv を組み立てる。メッセージはオプション注入防止の
@@ -129,9 +107,7 @@ def build_cancel_argv(command: str, message: str) -> list[str]:
     return argv
 
 
-# ------------------
-# 予約ファイル（systemd）の解析
-# ------------------
+# 📁 予約ファイル（systemd）の解析
 def parse_scheduled(text: str) -> dict[str, Any] | None:
     """``/run/systemd/shutdown/scheduled`` の内容を解析する。
 
@@ -160,18 +136,14 @@ def parse_scheduled(text: str) -> dict[str, Any] | None:
     }
 
 
-# ------------------
-# stderr 要約（秘密マスク付き）
-# ------------------
+# 🔐 stderr 要約（秘密マスク付き）
 def _summarize_stderr(text: str) -> str:
     cleaned = _SECRET_TEXT_RE.sub(r"\1***", (text or "").strip())
     cleaned = _CONTROL_RE.sub(" ", cleaned)
     return re.sub(r"\s+", " ", cleaned)[:_STDERR_SUMMARY_CHARS]
 
 
-# ------------------
-# 電源マネージャー
-# ------------------
+# 📌 電源マネージャー
 class PowerManager:
     """再起動・シャットダウンの予約／キャンセルと状態取得。
 
@@ -193,9 +165,7 @@ class PowerManager:
         self._lock = threading.Lock()
         self._last: dict[str, Any] | None = None
 
-    # ------------------
-    # 設定値
-    # ------------------
+    # ⚙️ 設定値
     @property
     def enabled(self) -> bool:
         return bool(self._cfg.get("enabled"))
@@ -231,9 +201,7 @@ class PowerManager:
             return path.is_file() and bool(path.stat().st_mode & 0o111)
         return self._which(command) is not None
 
-    # ------------------
-    # 既定の実行器（argv 実行、shell 不使用）
-    # ------------------
+    # 📌 既定の実行器（argv 実行、shell 不使用）
     @staticmethod
     def _default_runner(argv: list[str],
                         timeout: float) -> tuple[int, str, str]:
@@ -251,9 +219,7 @@ class PowerManager:
                         or _DEFAULT_TIMEOUT_SECONDS)
         return self._runner(argv, timeout)
 
-    # ------------------
-    # 予約状態の取得
-    # ------------------
+    # 🔄 予約状態の取得
     def _scheduled_from_file(self) -> dict[str, Any]:
         """予約ファイルから状態を読む。
 
@@ -273,18 +239,14 @@ class PowerManager:
         if parsed is None:
             return {"known": False, "scheduled": False}
         if parsed["at_epoch"] <= self._now():
-            # ------------------
-            # 時刻を過ぎた予約は実行済みとみなす
-            # ------------------
+            # 📌 時刻を過ぎた予約は実行済みとみなす
             return {"known": True, "scheduled": False}
         return {"known": True, "scheduled": True, **parsed}
 
     def status(self) -> dict[str, Any]:
         scheduled = self._scheduled_from_file()
         if not scheduled["known"] and self._last is not None:
-            # ------------------
-            # ファイルで判定できない環境では自記録を補助表示
-            # ------------------
+            # 📁 ファイルで判定できない環境では自記録を補助表示
             if self._last["at_epoch"] > self._now():
                 scheduled = {"known": False, "scheduled": True,
                              **self._last}
@@ -292,9 +254,7 @@ class PowerManager:
                 scheduled = {"known": False, "scheduled": False}
         elif scheduled.get("scheduled") and self._last is not None \
                 and not scheduled.get("message"):
-            # ------------------
-            # 自分で予約した理由を補う
-            # ------------------
+            # 📌 自分で予約した理由を補う
             scheduled = {**scheduled,
                          "message": self._last.get("message", "")}
         return {
@@ -307,9 +267,7 @@ class PowerManager:
             **scheduled,
         }
 
-    # ------------------
-    # ホスト名確認
-    # ------------------
+    # 🧪 ホスト名確認
     def _require_hostname(self, confirm_hostname: Any) -> None:
         expected = self.hostname()
         provided = confirm_hostname.strip() \
@@ -319,9 +277,7 @@ class PowerManager:
                 400,
                 f"確認のためホスト名「{expected}」を正確に入力してください")
 
-    # ------------------
-    # 予約（再起動／シャットダウン）
-    # ------------------
+    # 🚀 予約（再起動／シャットダウン）
     def schedule(self, action: str, delay_minutes: Any,
                  message: Any, confirm_hostname: Any,
                  replace: bool = False) -> dict[str, Any]:
@@ -381,9 +337,7 @@ class PowerManager:
                 "replaced": bool(already and replace),
             }
 
-    # ------------------
-    # 予約のキャンセル
-    # ------------------
+    # 📌 予約のキャンセル
     def cancel(self, message: Any = "") -> dict[str, Any]:
         reason = sanitize_message(message)
         with self._lock:

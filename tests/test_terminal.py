@@ -1,6 +1,4 @@
-# ------------------
-# ターミナルテスト
-# ------------------
+# 🧪 ターミナルテスト
 """pty セッションの生成・入出力・上限・自動終了を検証する。"""
 
 from __future__ import annotations
@@ -68,9 +66,7 @@ class TerminalTest(unittest.TestCase):
             time.sleep(0.02)
         self.fail(f"セッションが終了しませんでした: {result!r}")
 
-    # ------------------
-    # 基本の入出力と終了
-    # ------------------
+    # 📁 基本の入出力と終了
     def test_echo_and_close(self):
         manager = self.make_manager()
         session = manager.create("alice", 80, 24)
@@ -92,9 +88,7 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(session["rows"], 200)
         self.assertTrue(manager.close("alice", session["id"]))
 
-    # ------------------
-    # 所有者分離と上限
-    # ------------------
+    # 📌 所有者分離と上限
     def test_other_owner_is_not_found(self):
         manager = self.make_manager()
         session = manager.create("alice", 80, 24)
@@ -130,9 +124,7 @@ class TerminalTest(unittest.TestCase):
             manager.create("alice", 80, 24)
         self.assertEqual(ctx.exception.status, 403)
 
-    # ------------------
-    # リサイズと割り込み
-    # ------------------
+    # 📌 リサイズと割り込み
     def test_resize_reflected_in_stty(self):
         manager = self.make_manager()
         session = manager.create("alice", 80, 24)
@@ -188,9 +180,7 @@ class TerminalTest(unittest.TestCase):
         else:
             self.fail("バックグラウンドジョブが残っています")
 
-    # ------------------
-    # 終了後の操作
-    # ------------------
+    # 🧹 終了後の操作
     def test_write_after_exit_conflict(self):
         manager = self.make_manager()
         session = manager.create("alice", 80, 24)
@@ -203,9 +193,7 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(manager.active_count("alice"), 0)
         self.assertTrue(manager.close("alice", session["id"]))
 
-    # ------------------
-    # スクロールバック上限
-    # ------------------
+    # 📌 スクロールバック上限
     def test_scrollback_truncated(self):
         manager = self.make_manager(scrollback_bytes=128)
         session = manager.create("alice", 80, 24)
@@ -225,9 +213,7 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(tail["data_b64"], "")
         self.assertFalse(tail["truncated"])
 
-    # ------------------
-    # 自動終了
-    # ------------------
+    # 🧹 自動終了
     def test_idle_timeout_terminates(self):
         manager = self.make_manager(idle_timeout_seconds=0.3)
         session = manager.create("alice", 80, 24)
@@ -260,9 +246,7 @@ class TerminalTest(unittest.TestCase):
         self.assertFalse(alive)
         self.assertEqual(manager.active_count("alice"), 0)
 
-    # ------------------
-    # 一括終了
-    # ------------------
+    # 🧹 一括終了
     def test_close_owner_and_shutdown(self):
         manager = self.make_manager(max_sessions=3)
         manager.create("alice", 80, 24)

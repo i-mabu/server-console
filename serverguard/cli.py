@@ -1,6 +1,4 @@
-# ------------------
-# ServerGuard CLI
-# ------------------
+# 📌 ServerGuard CLI
 """サブコマンド: init-config / check-config / list-checks / doctor /
 test-notification / run / status / history。
 終了コード: 0=正常、1=チェック失敗あり（doctor は error あり）、
@@ -25,9 +23,7 @@ from .runner import run_once
 DEFAULT_CONFIG = "serverguard.toml"
 
 
-# ------------------
-# 引数定義
-# ------------------
+# 🧩 引数定義
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="serverguard",
@@ -76,9 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-# ------------------
-# 各サブコマンド
-# ------------------
+# 🤖 各サブコマンド
 def _cmd_init_config(args: argparse.Namespace) -> int:
     path = Path(args.config)
     if path.exists() and not args.force:
@@ -216,9 +210,7 @@ def _cmd_history(args: argparse.Namespace) -> int:
     return 0
 
 
-# ------------------
-# メイン
-# ------------------
+# 📌 メイン
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)

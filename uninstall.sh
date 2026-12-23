@@ -1,10 +1,8 @@
 #!/bin/sh
-# ------------------------------------------------------------
-# ServerPortal / ServerGuard アンインストール
+# 🚀 ServerPortal / ServerGuard アンインストール
 # プログラムだけ削除し、設定と状態データは残します。
 # 設定・状態も消す場合は --purge を付けてください（要確認）。
 # 使い方: ./uninstall.sh [--dry-run] [--purge] [--prefix DIR] [--config-dir DIR]
-# ------------------------------------------------------------
 set -eu
 
 PREFIX="/opt/serverportal-serverguard"
@@ -31,9 +29,7 @@ run() {
   fi
 }
 
-# ------------------------------
-# 誤削除防止のため配置先名を確認
-# ------------------------------
+# 🧪 誤削除防止のため配置先名を確認
 case "$PREFIX" in
   */serverportal-serverguard) ;;
   *)

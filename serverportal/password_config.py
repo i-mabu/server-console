@@ -1,6 +1,4 @@
-# ------------------
-# パスワードの安全な設定書き込み
-# ------------------
+# 🔐 パスワードの安全な設定書き込み
 """password_hash だけを設定ファイルへ原子的に書き込む。
 コメントと他の設定行は保持し、書き換え前にバックアップを作り、
 ファイル権限を維持する。新設定が検証を通らない場合は書き換えない。"""
@@ -63,9 +61,7 @@ def set_password_in_config(config_path: str | Path,
     while backup.exists():
         backup = path.with_name(f"{path.name}.bak-{stamp}-{counter}")
         counter += 1
-    # ------------------
-    # 一時ファイルで検証してから原子的に置換
-    # ------------------
+    # 🧪 一時ファイルで検証してから原子的に置換
     fd, tmp_name = tempfile.mkstemp(
         dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
     try:

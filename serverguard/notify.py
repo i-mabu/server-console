@@ -1,6 +1,4 @@
-# ------------------
-# Webhook 通知
-# ------------------
+# 📨 Webhook 通知
 """generic JSON / Discord / Slack 形式の Webhook 通知。
 URL は環境変数参照を推奨し、URL 自体をログ・状態・エラーに出さない。
 通知失敗で本体を落とさない。"""
@@ -16,9 +14,7 @@ from typing import Any
 from . import __version__
 
 
-# ------------------
-# リダイレクト禁止オープナー
-# ------------------
+# 📌 リダイレクト禁止オープナー
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None

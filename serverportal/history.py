@@ -1,6 +1,4 @@
-# ------------------
-# 履歴サンプリング（SQLite）
-# ------------------
+# 🗄️ 履歴サンプリング（SQLite）
 """定期サンプリングした指標を SQLite に保存し、グラフ用に返す。
 標準ライブラリ sqlite3 のみを使う。"""
 
@@ -63,9 +61,7 @@ class HistoryStore:
                 "SELECT ts, cpu, memory, swap, disk, load1 FROM samples "
                 "WHERE ts >= ? ORDER BY ts ASC",
                 (since,)).fetchall()
-        # ------------------
-        # 多すぎる場合は全体から間引く（古い側だけ残さない）
-        # ------------------
+        # 📌 多すぎる場合は全体から間引く（古い側だけ残さない）
         max_points = 1000
         if len(rows) > max_points:
             step = (len(rows) + max_points - 1) // max_points
@@ -77,9 +73,7 @@ class HistoryStore:
                  "disk": r[4], "load1": r[5]} for r in rows]
 
 
-# ------------------
-# サンプリングスレッド
-# ------------------
+# 📌 サンプリングスレッド
 class Sampler(threading.Thread):
     def __init__(self, store: HistoryStore, cpu: CpuSampler,
                  interval_seconds: float, retention_days: float) -> None:

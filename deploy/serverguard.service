@@ -1,9 +1,5 @@
-# ------------------
-# ServerGuard systemd unit 例（oneshot）
-# ------------------
-# ------------------
-# 配置先に合わせて WorkingDirectory と ExecStart を調整してください。
-# ------------------
+# 📌 ServerGuard systemd unit 例（oneshot）
+# 📌 配置先に合わせて WorkingDirectory と ExecStart を調整してください。
 [Unit]
 Description=ServerGuard check run
 After=network.target

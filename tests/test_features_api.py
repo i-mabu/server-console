@@ -1,6 +1,4 @@
-# ------------------
-# 追加機能 API 統合テスト
-# ------------------
+# 🧪 追加機能 API 統合テスト
 """ターミナル・ファイル・Docker の opt-in、CSRF、監査を検証する。"""
 
 from __future__ import annotations
@@ -29,9 +27,7 @@ from serverportal.server import PortalApp, make_handler
 
 PASSWORD = "test-password-123"
 
-# ------------------
-# 偽 docker コマンド
-# ------------------
+# 🤖 偽 docker コマンド
 FAKE_DOCKER = """#!/bin/sh
 case "$1" in
   version) echo "27.0.0" ;;
@@ -69,9 +65,7 @@ def make_cfg(tmp: str, root: Path, docker_cmd: str,
 
 
 class FeatureConfigTest(unittest.TestCase):
-    # ------------------
-    # 有効化にはパスワード必須
-    # ------------------
+    # 🔐 有効化にはパスワード必須
     def test_features_require_password(self):
         for section in ("terminal", "files", "docker"):
             raw = {"portal": {"bind": "127.0.0.1", "password_hash": ""},
@@ -80,17 +74,13 @@ class FeatureConfigTest(unittest.TestCase):
             with self.assertRaises(ConfigError, msg=section):
                 validate_config(raw)
 
-    # ------------------
-    # 旧設定（新項目なし）は無効で通る
-    # ------------------
+    # ⚙️ 旧設定（新項目なし）は無効で通る
     def test_legacy_config_defaults_disabled(self):
         cfg = validate_config({"portal": {"bind": "127.0.0.1"}})
         for section in ("terminal", "files", "docker"):
             self.assertFalse(cfg[section]["enabled"])
 
-    # ------------------
-    # files は roots 必須
-    # ------------------
+    # 📌 files は roots 必須
     def test_files_require_roots(self):
         with self.assertRaises(ConfigError):
             validate_config({
@@ -133,9 +123,7 @@ class FeatureApiTest(unittest.TestCase):
         self.server.server_close()
         self._tmp.cleanup()
 
-    # ------------------
-    # HTTP ヘルパー
-    # ------------------
+    # 🌐 HTTP ヘルパー
     def _login(self):
         body = urlencode({"password": PASSWORD}).encode()
         request = urllib.request.Request(
@@ -172,9 +160,7 @@ class FeatureApiTest(unittest.TestCase):
         status, body = self._request(path, "POST", payload, csrf=csrf)
         return status, json.loads(body or b"{}")
 
-    # ------------------
-    # summary に機能状態が出る
-    # ------------------
+    # 🔄 summary に機能状態が出る
     def test_features_in_summary(self):
         self.assertTrue(self.features["terminal"]["enabled"])
         self.assertTrue(self.features["files"]["enabled"])
@@ -182,9 +168,7 @@ class FeatureApiTest(unittest.TestCase):
                          "root")
         self.assertTrue(self.features["docker"]["allow_actions"])
 
-    # ------------------
-    # CSRF なし変更は 403
-    # ------------------
+    # 📌 CSRF なし変更は 403
     def test_csrf_required(self):
         status, _ = self._post_json(
             "/api/v1/files/mkdir", {"root": 0, "path": "x"}, csrf=False)
@@ -193,9 +177,7 @@ class FeatureApiTest(unittest.TestCase):
             "/api/v1/terminal/sessions", {}, csrf=False)
         self.assertEqual(status, 403)
 
-    # ------------------
-    # 未認証は 401
-    # ------------------
+    # 🔐 未認証は 401
     def test_unauthenticated(self):
         anon = urllib.request.build_opener()
         status, _ = self._request("/api/v1/files/list?root=0",
@@ -205,9 +187,7 @@ class FeatureApiTest(unittest.TestCase):
                                   opener=anon)
         self.assertEqual(status, 401)
 
-    # ------------------
-    # ターミナルでコマンド実行
-    # ------------------
+    # 🤖 ターミナルでコマンド実行
     def test_terminal_echo(self):
         status, created = self._post_json(
             "/api/v1/terminal/sessions", {"cols": 100, "rows": 30})
@@ -234,9 +214,7 @@ class FeatureApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(closed["ok"])
 
-    # ------------------
-    # ファイル一式
-    # ------------------
+    # 📁 ファイル一式
     def test_files_flow(self):
         listing = self._get_json("/api/v1/files/list?root=0")
         names = [e["name"] for e in listing["entries"]]
@@ -255,9 +233,7 @@ class FeatureApiTest(unittest.TestCase):
             "/api/v1/files/download?root=0&path=up.txt")
         self.assertEqual(status, 200)
         self.assertEqual(body, b"uploaded")
-        # ------------------
-        # ルート外は拒否
-        # ------------------
+        # 🧭 ルート外は拒否
         status, _ = self._request(
             "/api/v1/files/read?root=0&path=../secret")
         self.assertEqual(status, 403)
@@ -266,9 +242,7 @@ class FeatureApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse((self.root / "up.txt").exists())
 
-    # ------------------
-    # Docker 一式（偽コマンド）
-    # ------------------
+    # 🤖 Docker 一式（偽コマンド）
     def test_docker_flow(self):
         containers = self._get_json("/api/v1/docker/containers")
         self.assertEqual(containers["containers"][0]["name"], "web")
@@ -291,9 +265,7 @@ class FeatureApiTest(unittest.TestCase):
 
 
 class DisabledFeatureTest(unittest.TestCase):
-    # ------------------
-    # 無効時は 403
-    # ------------------
+    # 📌 無効時は 403
     def test_disabled_returns_403(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "root"

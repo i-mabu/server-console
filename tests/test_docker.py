@@ -1,6 +1,4 @@
-# ------------------
-# Docker バックエンドのテスト
-# ------------------
+# 🧪 Docker バックエンドのテスト
 """docker CLI はフィクスチャと runner 注入で検証する（実機不要）。"""
 
 from __future__ import annotations
@@ -22,9 +20,7 @@ from serverportal.docker import (
 )
 
 
-# ------------------
-# フィクスチャ
-# ------------------
+# 📌 フィクスチャ
 CONTAINERS_TEXT = "\n".join([
     json.dumps({
         "ID": "a1b2c3d4e5f6", "Image": "nginx:1.27",
@@ -39,9 +35,7 @@ CONTAINERS_TEXT = "\n".join([
         "Status": "Exited (0) 3 days ago", "Ports": "",
         "Names": "db", "State": "exited",
     }),
-    # ------------------
-    # 壊れた行と欠落フィールド
-    # ------------------
+    # 📌 壊れた行と欠落フィールド
     "not json at all",
     json.dumps({"ID": "only-id"}),
     "",
@@ -114,9 +108,7 @@ INSPECT_TEXT = json.dumps([{
 }])
 
 
-# ------------------
-# runner 注入用の偽実行器
-# ------------------
+# 📌 runner 注入用の偽実行器
 class FakeRunner:
     """呼び出しを記録し、決めた応答（または例外）を返す。"""
 
@@ -145,9 +137,7 @@ def make_client(runner: FakeRunner, **overrides: object) -> DockerClient:
     return DockerClient(cfg, runner=runner)
 
 
-# ------------------
-# 参照検証
-# ------------------
+# 🧪 参照検証
 class ValidateContainerRefTest(unittest.TestCase):
     def test_valid_refs(self) -> None:
         for ref in ("web", "a1b2c3d4e5f6", "my-app_1.2", "A",
@@ -161,9 +151,7 @@ class ValidateContainerRefTest(unittest.TestCase):
             self.assertFalse(validate_container_ref(ref), ref)
 
 
-# ------------------
-# 解析関数
-# ------------------
+# 🔧 解析関数
 class ParseTest(unittest.TestCase):
     def test_parse_json_lines_skips_broken(self) -> None:
         text = '{"a": 1}\n壊れた行\n[1, 2]\n\n{"b": 2}\n'
@@ -179,9 +167,7 @@ class ParseTest(unittest.TestCase):
             "created_at": "2026-12-14 10:00:00 +0900 JST",
         })
         self.assertEqual(rows[1]["state"], "exited")
-        # ------------------
-        # 欠落フィールドは空文字
-        # ------------------
+        # 📌 欠落フィールドは空文字
         self.assertEqual(rows[2], {
             "id": "only-id", "name": "", "image": "", "state": "",
             "status": "", "ports": "", "created_at": "",
@@ -218,9 +204,7 @@ class ParseTest(unittest.TestCase):
         }])
 
 
-# ------------------
-# 一覧取得の argv
-# ------------------
+# 📌 一覧取得の argv
 class ListCommandTest(unittest.TestCase):
     def test_containers_argv_and_timeout(self) -> None:
         runner = FakeRunner(stdout=CONTAINERS_TEXT)
@@ -267,9 +251,7 @@ class ListCommandTest(unittest.TestCase):
             runner=runner)
         client.containers()
         self.assertEqual(runner.calls[0][0][0], "/usr/bin/docker")
-        # ------------------
-        # timeout 未指定時は既定値が渡る
-        # ------------------
+        # 📌 timeout 未指定時は既定値が渡る
         self.assertEqual(runner.calls[0][1], 30.0)
 
     def test_disabled_client_refuses_without_running(self) -> None:
@@ -281,9 +263,7 @@ class ListCommandTest(unittest.TestCase):
         self.assertEqual(runner.calls, [])
 
 
-# ------------------
-# inspect
-# ------------------
+# 📌 inspect
 class InspectTest(unittest.TestCase):
     def test_inspect_summary(self) -> None:
         runner = FakeRunner(stdout=INSPECT_TEXT)
@@ -316,9 +296,7 @@ class InspectTest(unittest.TestCase):
              "destination": "/usr/share/nginx/html", "mode": "ro"},
         ])
         self.assertEqual(summary["networks"], ["app-net", "bridge"])
-        # ------------------
-        # env・labels の秘密は一切含めない
-        # ------------------
+        # 🔐 env・labels の秘密は一切含めない
         self.assertNotIn("do-not-leak", json.dumps(summary))
         self.assertNotIn("env", summary)
         self.assertNotIn("labels", summary)
@@ -335,9 +313,7 @@ class InspectTest(unittest.TestCase):
         self.assertEqual(caught.exception.status, 502)
 
 
-# ------------------
-# ログ
-# ------------------
+# 📝 ログ
 class LogsTest(unittest.TestCase):
     def test_logs_combines_stdout_and_stderr(self) -> None:
         runner = FakeRunner(stdout="out1\nout2",
@@ -357,24 +333,18 @@ class LogsTest(unittest.TestCase):
         self.assertEqual(runner.calls[1][0][3], "2000")
 
     def test_logs_truncated_by_bytes(self) -> None:
-        # ------------------
-        # 1 行 1KB × 1000 行でバイト上限を超えさせる
-        # ------------------
+        # 📌 1 行 1KB × 1000 行でバイト上限を超えさせる
         stdout = "\n".join(f"line{i:04d}-" + "x" * 1000
                            for i in range(1000)) + "\n"
         runner = FakeRunner(stdout=stdout)
         lines = make_client(runner).logs("web", tail=2000)["lines"]
         total = sum(len(line.encode("utf-8")) + 1 for line in lines)
         self.assertLessEqual(total, 256 * 1024)
-        # ------------------
-        # 直近の行が残る
-        # ------------------
+        # 📌 直近の行が残る
         self.assertTrue(lines[-1].startswith("line0999-"))
 
 
-# ------------------
-# 操作
-# ------------------
+# 📌 操作
 class ActionTest(unittest.TestCase):
     def test_action_argv_and_message(self) -> None:
         runner = FakeRunner(stdout="web\n")
@@ -410,9 +380,7 @@ class ActionTest(unittest.TestCase):
         self.assertEqual(runner.calls, [])
 
 
-# ------------------
-# エラー変換
-# ------------------
+# ⚠️ エラー変換
 class ErrorConversionTest(unittest.TestCase):
     def test_missing_command_is_503(self) -> None:
         runner = FakeRunner(error=FileNotFoundError("docker"))
@@ -449,9 +417,7 @@ class ErrorConversionTest(unittest.TestCase):
         self.assertEqual(caught.exception.status, 504)
 
 
-# ------------------
-# 利用可否確認
-# ------------------
+# 🧪 利用可否確認
 class AvailableTest(unittest.TestCase):
     def test_available_success(self) -> None:
         runner = FakeRunner(stdout="27.3.1\n")
@@ -473,9 +439,7 @@ class AvailableTest(unittest.TestCase):
             self.assertTrue(result["error"])
 
     def test_available_checks_even_when_disabled(self) -> None:
-        # ------------------
-        # doctor 用に enabled 無効でも確認できる
-        # ------------------
+        # 🧪 doctor 用に enabled 無効でも確認できる
         runner = FakeRunner(stdout="27.3.1\n")
         result = make_client(runner, enabled=False).available()
         self.assertTrue(result["available"])

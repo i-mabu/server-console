@@ -1,6 +1,4 @@
-# ------------------
-# ServerPortal CLI
-# ------------------
+# 📌 ServerPortal CLI
 """サブコマンド: init-config / check-config / set-password /
 hash-password / doctor / serve。
 終了コード: 0=正常、2=設定・引数エラー、3=実行時エラー。"""
@@ -25,9 +23,7 @@ from .server import serve
 DEFAULT_CONFIG = "serverportal.toml"
 
 
-# ------------------
-# 引数定義
-# ------------------
+# 🧩 引数定義
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="serverportal",
@@ -73,9 +69,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-# ------------------
-# 各サブコマンド
-# ------------------
+# 🤖 各サブコマンド
 def _read_password(env_name: str | None) -> str | None:
     """環境変数または対話入力からパスワードを読む。失敗時 None。"""
     if env_name:
@@ -195,9 +189,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return serve(cfg)
 
 
-# ------------------
-# メイン
-# ------------------
+# 📌 メイン
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)

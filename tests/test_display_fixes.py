@@ -1,6 +1,4 @@
-# ------------------
-# 表示不具合の回帰テスト
-# ------------------
+# 🧪 表示不具合の回帰テスト
 """実機スクリーンショットで見つかった表示不具合の回帰テスト。"""
 
 from __future__ import annotations
@@ -22,33 +20,21 @@ from serverportal.web import INDEX_HTML
 
 def make_stat(pid: int, comm: str, rss_pages: int,
               vsize: int = 98765432101) -> str:
-    # ------------------
-    # field3以降を52フィールド分作る
-    # ------------------
+    # 📌 field3以降を52フィールド分作る
     fields = ["S"] + ["0"] * 51
-    # ------------------
-    # utime（field14）
-    # ------------------
+    # 📌 utime（field14）
     fields[11] = "100"
-    # ------------------
-    # stime（field15）
-    # ------------------
+    # 📌 stime（field15）
     fields[12] = "50"
-    # ------------------
-    # vsize（field23、バイト）
-    # ------------------
+    # 📌 vsize（field23、バイト）
     fields[20] = str(vsize)
-    # ------------------
-    # rss（field24、ページ）
-    # ------------------
+    # 📌 rss（field24、ページ）
     fields[21] = str(rss_pages)
     return f"{pid} ({comm}) " + " ".join(fields)
 
 
 class ProcStatTest(unittest.TestCase):
-    # ------------------
-    # 空白入りcommでRSSを誤読しない
-    # ------------------
+    # 📌 空白入りcommでRSSを誤読しない
     def test_comm_with_spaces(self) -> None:
         rss, ticks = parse_proc_stat(
             make_stat(224352, "node /opt/bots/", 23456))
@@ -68,9 +54,7 @@ class ProcStatTest(unittest.TestCase):
         rss, _ticks = parse_proc_stat(make_stat(2, "kthreadd", -5))
         self.assertEqual(rss, 0)
 
-    # ------------------
-    # 表示名は実行ファイル名だけ
-    # ------------------
+    # 📁 表示名は実行ファイル名だけ
     def test_display_name(self) -> None:
         self.assertEqual(
             process_display_name("node /opt/bots/",
@@ -87,9 +71,7 @@ class ProcStatTest(unittest.TestCase):
             process_display_name("", "/usr/bin/python3 -m app"),
             "python3")
 
-    # ------------------
-    # フィクスチャprocでソートと値を確認
-    # ------------------
+    # 🧪 フィクスチャprocでソートと値を確認
     def test_top_processes_fixture(self) -> None:
         page = os.sysconf("SC_PAGE_SIZE")
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,9 +113,7 @@ class NetworkTest(unittest.TestCase):
             rows.append(f"{name}: {rx} 0 0 0 0 0 0 0 {tx} "
                         "0 0 0 0 0 0 0")
         result = parse_network_dev(header + "\n".join(rows))
-        # ------------------
-        # 主要IFが仮想IFより先に来る
-        # ------------------
+        # 📌 主要IFが仮想IFより先に来る
         self.assertEqual([n["name"] for n in result[:2]],
                          ["tailscale0", "eth0"])
         self.assertTrue(all(n["virtual"] for n in result[2:]))

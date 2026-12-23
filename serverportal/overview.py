@@ -1,6 +1,4 @@
-# ------------------
-# サーバー概要の収集
-# ------------------
+# 📌 サーバー概要の収集
 """ホストの素性（OS・カーネル・CPU・IP・仮想化・更新要否等）を
 標準ライブラリと /proc・/etc の読み取り、argv 実行の外部コマンドで
 収集する。取得できない項目は None / 空で返し、画面を落とさない。
@@ -25,34 +23,24 @@ from typing import Any, Callable
 from . import __version__
 from .metrics import is_virtual_interface
 
-# ------------------
-# runner の型（テストでは差し替え可能）
-# ------------------
-# ------------------
-# runner(argv, timeout) -> (終了コード, stdout) を返す
+# 🧪 runner の型（テストでは差し替え可能）
+# 🧹 runner(argv, timeout) -> (終了コード, stdout) を返す
 # 呼び出し可能オブジェクト。既定は subprocess.run による実行。
-# ------------------
 Runner = Callable[[list[str], float], tuple[int, str]]
 
-# ------------------
-# キャッシュ期間（秒）
-# ------------------
+# ⚡ キャッシュ期間（秒）
 _STATIC_TTL_SECONDS = 300.0
 _DYNAMIC_TTL_SECONDS = 60.0
 _UPDATES_TTL_SECONDS = 600.0
 
-# ------------------
-# 再起動要否の目印ファイル
-# ------------------
+# 📁 再起動要否の目印ファイル
 _REBOOT_REQUIRED_PATHS = (
     "/var/run/reboot-required",
     "/run/reboot-required",
 )
 
 
-# ------------------
-# 既定のファイル読み取り・コマンド実行
-# ------------------
+# 📁 既定のファイル読み取り・コマンド実行
 def _read_text(path: str) -> str:
     try:
         return Path(path).read_text(encoding="utf-8", errors="replace")
@@ -69,9 +57,7 @@ def _default_runner(argv: list[str], timeout: float) -> tuple[int, str]:
         return 127, ""
 
 
-# ------------------
-# /etc/os-release の解析
-# ------------------
+# 📌 /etc/os-release の解析
 def parse_os_release(text: str) -> dict[str, str]:
     """os-release 形式（KEY=value、引用符付き可）を辞書にする。"""
     values: dict[str, str] = {}
@@ -93,9 +79,7 @@ def parse_os_release(text: str) -> dict[str, str]:
     }
 
 
-# ------------------
-# /proc/cpuinfo の解析
-# ------------------
+# 🎨 /proc/cpuinfo の解析
 def parse_cpuinfo(text: str) -> dict[str, Any]:
     """CPU モデル名と論理プロセッサ数を返す。"""
     model = ""
@@ -113,9 +97,7 @@ def parse_cpuinfo(text: str) -> dict[str, Any]:
     return {"model": model, "processors": processors or None}
 
 
-# ------------------
-# /proc/stat の起動時刻
-# ------------------
+# 🚀 /proc/stat の起動時刻
 def parse_boot_time(text: str) -> int | None:
     for line in text.splitlines():
         if line.startswith("btime "):
@@ -126,9 +108,7 @@ def parse_boot_time(text: str) -> int | None:
     return None
 
 
-# ------------------
-# ip -j addr の解析
-# ------------------
+# 📌 ip -j addr の解析
 def parse_ip_addr_json(text: str) -> list[dict[str, Any]]:
     """``ip -j addr show`` の JSON から IF とアドレスを取り出す。
 
@@ -154,9 +134,7 @@ def parse_ip_addr_json(text: str) -> list[dict[str, Any]]:
             local = str(addr.get("local", "")).strip()
             if not local:
                 continue
-            # ------------------
-            # リンクローカルは概要の主情報ではないため除く
-            # ------------------
+            # 📌 リンクローカルは概要の主情報ではないため除く
             if local.lower().startswith(("fe80:", "fe9", "fea", "feb")):
                 continue
             prefix = addr.get("prefixlen")
@@ -173,9 +151,7 @@ def parse_ip_addr_json(text: str) -> list[dict[str, Any]]:
     return interfaces
 
 
-# ------------------
-# systemd ユニット一覧の解析
-# ------------------
+# 📌 systemd ユニット一覧の解析
 def parse_systemd_units(text: str) -> dict[str, Any]:
     """``systemctl list-units`` の平文出力から件数を数える。"""
     total = 0
@@ -183,9 +159,7 @@ def parse_systemd_units(text: str) -> dict[str, Any]:
     failed = 0
     for line in text.splitlines():
         parts = line.split()
-        # ------------------
-        # UNIT LOAD ACTIVE SUB DESCRIPTION...
-        # ------------------
+        # 📌 UNIT LOAD ACTIVE SUB DESCRIPTION...
         if len(parts) < 4 or "." not in parts[0]:
             continue
         total += 1
@@ -197,9 +171,7 @@ def parse_systemd_units(text: str) -> dict[str, Any]:
             "failed_units": failed}
 
 
-# ------------------
-# パッケージ更新件数の解析
-# ------------------
+# 📌 パッケージ更新件数の解析
 def parse_apt_upgradable(text: str) -> int:
     """``apt list --upgradable`` の件数（見出し行を除く）。"""
     count = 0
@@ -223,9 +195,7 @@ def parse_dnf_check_update(text: str) -> int:
     return count
 
 
-# ------------------
-# タイムゾーン名の取得
-# ------------------
+# 📌 タイムゾーン名の取得
 def _timezone_name() -> str:
     try:
         target = os.readlink("/etc/localtime")
@@ -241,9 +211,7 @@ def _timezone_name() -> str:
     return time.tzname[0] if time.tzname else ""
 
 
-# ------------------
-# 概要コレクタ（キャッシュ付き）
-# ------------------
+# ⚡ 概要コレクタ（キャッシュ付き）
 class OverviewCollector:
     """静的情報・準動的情報・更新情報を別々にキャッシュする。"""
 
@@ -258,9 +226,7 @@ class OverviewCollector:
         self._lock = threading.Lock()
         self._cache: dict[str, tuple[float, Any]] = {}
 
-    # ------------------
-    # キャッシュ経由の取得
-    # ------------------
+    # ⚡ キャッシュ経由の取得
     def _cached(self, key: str, ttl: float,
                 producer: Callable[[], Any]) -> Any:
         now = time.monotonic()
@@ -273,9 +239,7 @@ class OverviewCollector:
             self._cache[key] = (now, value)
         return value
 
-    # ------------------
-    # 静的情報（OS・CPU・仮想化・IP）
-    # ------------------
+    # 📌 静的情報（OS・CPU・仮想化・IP）
     def _static(self) -> dict[str, Any]:
         os_info = parse_os_release(self._read_text("/etc/os-release"))
         cpu = parse_cpuinfo(self._read_text("/proc/cpuinfo"))
@@ -304,9 +268,7 @@ class OverviewCollector:
             "timezone": _timezone_name(),
         }
 
-    # ------------------
-    # 準動的情報（systemd 件数）
-    # ------------------
+    # 📌 準動的情報（systemd 件数）
     def _systemd(self) -> dict[str, Any]:
         if not self._which("systemctl"):
             return {"available": False, "total_units": None,
@@ -319,9 +281,7 @@ class OverviewCollector:
                     "running_units": None, "failed_units": None}
         return {"available": True, **parse_systemd_units(out)}
 
-    # ------------------
-    # パッケージ更新（キャッシュ参照のみ）
-    # ------------------
+    # ⚡ パッケージ更新（キャッシュ参照のみ）
     def _updates(self) -> dict[str, Any]:
         reboot_required = any(self._exists(p)
                               for p in _REBOOT_REQUIRED_PATHS)
@@ -342,9 +302,7 @@ class OverviewCollector:
         return {"available_count": count, "source": source,
                 "reboot_required": reboot_required}
 
-    # ------------------
-    # 概要の組み立て
-    # ------------------
+    # 📌 概要の組み立て
     def collect(self, metrics: dict[str, Any],
                 guard: dict[str, Any],
                 features: dict[str, Any],

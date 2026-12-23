@@ -1,10 +1,7 @@
-# ------------------
-# ターミナルセッション管理
-# ------------------
+# 📌 ターミナルセッション管理
 """pty 上でシェルを起動し、ポーリング方式で入出力を仲介する。
 
-------------------
-出力は累計バイト位置（since）で読み進める方式で、保持上限
+🚃 出力は累計バイト位置（since）で読み進める方式で、保持上限
 （scrollback_bytes）を超えた古い出力は捨てる。捨てられた範囲を
 since が指す場合は truncated=True で保持分の先頭から返す。
 max_sessions は生存中セッション数に対する所有者ごとの上限で、
@@ -14,7 +11,6 @@ max_sessions は生存中セッション数に対する所有者ごとの上限�
 0 以下ならその制限は無効。入力内容はログに出さない。
 終了時はシェルのプロセスグループだけでなく、同一セッション
 内のバックグラウンドジョブ等も捕捉して終了させる。
-------------------
 """
 
 from __future__ import annotations
@@ -34,9 +30,7 @@ import threading
 import time
 from typing import Any
 
-# ------------------
-# 定数
-# ------------------
+# 🧩 定数
 _MIN_COLS = 10
 _MAX_COLS = 500
 _MIN_ROWS = 5
@@ -52,9 +46,7 @@ _EXITED_KEEP_MIN = 4
 _DRAIN_WAIT_SECONDS = 0.25
 
 
-# ------------------
-# エラー
-# ------------------
+# ⚠️ エラー
 class TerminalError(Exception):
     """ターミナル操作のエラー。status は HTTP ステータス相当。"""
 
@@ -64,17 +56,13 @@ class TerminalError(Exception):
         self.message = message
 
 
-# ------------------
-# 制御端末の設定（子プロセス側）
-# ------------------
-# ------------------
-# start_new_session 直後の子で stdin（pty slave）を制御端末に
+# ⚙️ 制御端末の設定（子プロセス側）
+# 📌 start_new_session 直後の子で stdin（pty slave）を制御端末に
 # する。これがないとジョブ制御が無効になり Ctrl-C 等の
 # シグナル文字も効かない。スレッド存在下の preexec_fn は
 # 原則危険なため、ここでは事前に読み込み済みモジュールの
 # ioctl システムコール1回だけに限定する。失敗しても
 # 制御端末なしでシェル起動自体は続行する。
-# ------------------
 def _set_controlling_terminal() -> None:
     try:
         fcntl.ioctl(0, termios.TIOCSCTTY, 0)
@@ -82,9 +70,7 @@ def _set_controlling_terminal() -> None:
         pass
 
 
-# ------------------
-# 設定値の正規化ヘルパー
-# ------------------
+# ⚙️ 設定値の正規化ヘルパー
 def _cfg_int(cfg: dict[str, Any], key: str, default: int) -> int:
     value = cfg.get(key, default)
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
@@ -111,9 +97,7 @@ def _clamp_dimension(value: Any, default: int,
     return max(low, min(high, int(value)))
 
 
-# ------------------
-# セッション内部状態
-# ------------------
+# 🔄 セッション内部状態
 class _Session:
     """1つの pty セッション。buffer は保持中の出力末尾部分。"""
 
@@ -143,9 +127,7 @@ class _Session:
         self.reader_thread: threading.Thread | None = None
 
 
-# ------------------
-# ターミナルマネージャ
-# ------------------
+# 📌 ターミナルマネージャ
 class TerminalManager:
     """所有者ごとに上限を持つ pty セッション群を管理する。"""
 
@@ -160,9 +142,7 @@ class TerminalManager:
                 500, "terminal 設定が不正です: shell_args")
         self._shell_args = list(shell_args)
         self._cwd = str(cfg.get("cwd", "") or "")
-        # ------------------
-        # Portal の秘密値（API トークン等）を継承させない
-        # ------------------
+        # 🔐 Portal の秘密値（API トークン等）を継承させない
         exclude = cfg.get("env_exclude", [])
         self._env_exclude = [str(x) for x in exclude] \
             if isinstance(exclude, (list, tuple)) else []
@@ -188,9 +168,7 @@ class TerminalManager:
     def enabled(self) -> bool:
         return self._enabled
 
-    # ------------------
-    # セッション生成
-    # ------------------
+    # 📌 セッション生成
     def create(self, owner: str, cols: int, rows: int) -> dict:
         self._validate_owner(owner)
         if not self._enabled:
@@ -235,9 +213,7 @@ class TerminalManager:
 
     def _spawn_locked(self, owner: str, cols: int, rows: int,
                       env: dict[str, str]) -> _Session:
-        # ------------------
-        # 呼び出し側が self._lock を保持している前提
-        # ------------------
+        # 📌 呼び出し側が self._lock を保持している前提
         try:
             master_fd, slave_fd = pty.openpty()
         except OSError as exc:
@@ -283,9 +259,7 @@ class TerminalManager:
         self._ensure_reaper_locked()
         return session
 
-    # ------------------
-    # 出力取得
-    # ------------------
+    # 📌 出力取得
     def output(self, owner: str, session_id: str,
                since: int) -> dict:
         session = self._get(owner, session_id)
@@ -298,9 +272,7 @@ class TerminalManager:
         alive = self._refresh_alive(session)
         if not alive and not session.reader_done.is_set() \
                 and not session.drain_waited:
-            # ------------------
-            # 終了直後の最終出力を取りこぼさないよう待つ
-            # ------------------
+            # 🧹 終了直後の最終出力を取りこぼさないよう待つ
             session.drain_waited = True
             session.reader_done.wait(_DRAIN_WAIT_SECONDS)
             alive = self._refresh_alive(session)
@@ -319,9 +291,7 @@ class TerminalManager:
             "truncated": truncated,
         }
 
-    # ------------------
-    # 入力送信
-    # ------------------
+    # 📨 入力送信
     def write(self, owner: str, session_id: str, data: bytes) -> None:
         session = self._get(owner, session_id)
         if not isinstance(data, (bytes, bytearray, memoryview)):
@@ -367,9 +337,7 @@ class TerminalManager:
         with session.lock:
             session.last_activity_mono = time.monotonic()
 
-    # ------------------
-    # サイズ変更
-    # ------------------
+    # 📌 サイズ変更
     def resize(self, owner: str, session_id: str,
                cols: int, rows: int) -> None:
         session = self._get(owner, session_id)
@@ -394,9 +362,7 @@ class TerminalManager:
                 session.rows = rows
         self._signal_group(session, signal.SIGWINCH)
 
-    # ------------------
-    # セッション終了
-    # ------------------
+    # 🧹 セッション終了
     def close(self, owner: str, session_id: str) -> bool:
         self._validate_owner(owner)
         if not isinstance(session_id, str):
@@ -444,9 +410,7 @@ class TerminalManager:
                    if (owner is None or s.owner == owner)
                    and self._refresh_alive(s))
 
-    # ------------------
-    # 内部ヘルパー: 参照と生存確認
-    # ------------------
+    # 🧪 内部ヘルパー: 参照と生存確認
     def _validate_owner(self, owner: Any) -> None:
         if not isinstance(owner, str) or not owner:
             raise TerminalError(400, "owner が必要です")
@@ -458,9 +422,7 @@ class TerminalManager:
             with self._lock:
                 session = self._sessions.get(session_id)
         if session is None or session.owner != owner:
-            # ------------------
-            # 他所有者の存在有無を漏らさない
-            # ------------------
+            # 📌 他所有者の存在有無を漏らさない
             raise TerminalError(404, "セッションが見つかりません")
         return session
 
@@ -484,9 +446,7 @@ class TerminalManager:
             return True
         return False
 
-    # ------------------
-    # 内部ヘルパー: 期限切れと保持上限
-    # ------------------
+    # 🕐 内部ヘルパー: 期限切れと保持上限
     def _expire(self, owner: str | None = None,
                 session: _Session | None = None) -> None:
         if session is not None:
@@ -504,9 +464,7 @@ class TerminalManager:
 
     def _collect_excess_exited_locked(
             self, owner: str | None) -> list[_Session]:
-        # ------------------
-        # 呼び出し側が self._lock を保持している前提
-        # ------------------
+        # 📌 呼び出し側が self._lock を保持している前提
         keep = max(_EXITED_KEEP_MIN, self._max_sessions)
         by_owner: dict[str, list[_Session]] = {}
         for session in self._sessions.values():
@@ -523,17 +481,13 @@ class TerminalManager:
                 excess.append(session)
         return excess
 
-    # ------------------
-    # 内部ヘルパー: 関連プロセスの捕捉
-    # ------------------
-    # ------------------
-    # ジョブ制御下のバックグラウンドジョブはシェルとは別
+    # 📌 内部ヘルパー: 関連プロセスの捕捉
+    # 📌 ジョブ制御下のバックグラウンドジョブはシェルとは別
     # プロセスグループになるため、killpg だけでは残る。
     # 同一セッション（sid = シェル pid）のプロセスと、シェル
     # 配下の子孫を /proc から捕捉する。pid 再利用による誤爆を
     # 避けるため開始時刻も記録して照合する。setsid で完全に
     # 切り離されたプロセスは追跡できない。
-    # ------------------
     @staticmethod
     def _read_proc_stat(pid: int) -> tuple[str, int, int, int] | None:
         try:
@@ -586,9 +540,7 @@ class TerminalManager:
                 except OSError:
                     pass
 
-    # ------------------
-    # 内部ヘルパー: 終了処理
-    # ------------------
+    # 🔧 内部ヘルパー: 終了処理
     def _signal_group(self, session: _Session, sig: int) -> None:
         try:
             os.killpg(session.proc.pid, sig)
@@ -611,9 +563,7 @@ class TerminalManager:
             for session in ordered:
                 self._signal_group(session, signal.SIGTERM)
                 self._signal_pids(captured[session.id], signal.SIGTERM)
-            # ------------------
-            # 猶予内は全プロセス終了と出力EOFを待つ
-            # ------------------
+            # 🧹 猶予内は全プロセス終了と出力EOFを待つ
             deadline = time.monotonic() + _TERM_GRACE_SECONDS
             while time.monotonic() < deadline:
                 if all(not self._refresh_alive(s)
@@ -625,9 +575,7 @@ class TerminalManager:
                     break
                 time.sleep(0.02)
             for session in ordered:
-                # ------------------
-                # 猶予中に増えた関連プロセスも捕捉し直す
-                # ------------------
+                # 📌 猶予中に増えた関連プロセスも捕捉し直す
                 captured[session.id].update(
                     self._collect_related_pids(session.proc.pid))
                 self._signal_pids(captured[session.id], signal.SIGKILL)
@@ -639,14 +587,10 @@ class TerminalManager:
                     try:
                         session.proc.wait(timeout=5)
                     except subprocess.TimeoutExpired:
-                        # ------------------
-                        # SIGKILL 後は回収まで待つ
-                        # ------------------
+                        # 📌 SIGKILL 後は回収まで待つ
                         session.proc.wait()
                 self._refresh_alive(session)
-            # ------------------
-            # 捕捉したプロセスの消滅を確認する
-            # ------------------
+            # 🧪 捕捉したプロセスの消滅を確認する
             deadline = time.monotonic() + 2.0
             while time.monotonic() < deadline and any(
                     self._pid_still_alive(pid, start)
@@ -678,9 +622,7 @@ class TerminalManager:
             except OSError:
                 pass
 
-    # ------------------
-    # リーダースレッド
-    # ------------------
+    # 📌 リーダースレッド
     def _reader_loop(self, session: _Session) -> None:
         try:
             while not session.reader_stop.is_set():
@@ -718,9 +660,7 @@ class TerminalManager:
         return True
 
     def _drain(self, session: _Session) -> None:
-        # ------------------
-        # 終了指示時点の未読出力を上限付きで拾う
-        # ------------------
+        # 🧹 終了指示時点の未読出力を上限付きで拾う
         for _ in range(32):
             try:
                 readable, _w, _x = select.select(
@@ -730,13 +670,9 @@ class TerminalManager:
             if not readable or not self._read_once(session):
                 return
 
-    # ------------------
-    # リーパースレッド
-    # ------------------
+    # 📌 リーパースレッド
     def _ensure_reaper_locked(self) -> None:
-        # ------------------
-        # 呼び出し側が self._lock を保持している前提
-        # ------------------
+        # 📌 呼び出し側が self._lock を保持している前提
         if self._reaper_thread is not None:
             return
         reaper = threading.Thread(
@@ -754,7 +690,5 @@ class TerminalManager:
                 if purge:
                     self._terminate_many(purge)
             except Exception:
-                # ------------------
-                # 個別の失敗で監視自体を止めない
-                # ------------------
+                # ⚠️ 個別の失敗で監視自体を止めない
                 continue

@@ -1,6 +1,4 @@
-# ------------------
-# 認証
-# ------------------
+# 🔐 認証
 """PBKDF2 パスワードハッシュ、セッション、CSRF、ログイン試行制限、
 API トークン照合。秘密値はログに出さない。"""
 
@@ -18,9 +16,7 @@ from typing import Any
 ITERATIONS = 600_000
 
 
-# ------------------
-# パスワードハッシュ
-# ------------------
+# 🔐 パスワードハッシュ
 def hash_password(password: str, iterations: int = ITERATIONS) -> str:
     salt = os.urandom(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
@@ -60,9 +56,7 @@ def verify_api_token(provided: str, cfg: dict[str, Any]) -> bool:
     return hmac.compare_digest(provided, expected)
 
 
-# ------------------
-# セッション管理
-# ------------------
+# 📌 セッション管理
 class SessionStore:
     """メモリ内セッション。プロセス再起動で全セッションが切れる。"""
 
@@ -77,9 +71,7 @@ class SessionStore:
                    if v["expires_at"] < now]
         for token in expired:
             del self._sessions[token]
-        # ------------------
-        # 上限超過時は古いものから破棄
-        # ------------------
+        # 📌 上限超過時は古いものから破棄
         while len(self._sessions) >= 1000:
             oldest = min(self._sessions,
                          key=lambda t: self._sessions[t]["expires_at"])
@@ -115,9 +107,7 @@ class SessionStore:
             self._sessions.pop(token, None)
 
 
-# ------------------
-# ログイン試行制限
-# ------------------
+# 📝 ログイン試行制限
 class LoginLimiter:
     """IP ごとの失敗回数制限（既定: 5 分間に 5 回まで）。"""
 
@@ -139,9 +129,7 @@ class LoginLimiter:
     def record_failure(self, key: str) -> None:
         now = time.time()
         with self._lock:
-            # ------------------
-            # 古いキーと上限超過分を掃除
-            # ------------------
+            # 📌 古いキーと上限超過分を掃除
             stale = [k for k, v in self._failures.items()
                      if not v or now - v[-1] >= self._window]
             for k in stale:

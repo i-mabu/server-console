@@ -1,6 +1,4 @@
-# ------------------
-# 監視実行と状態遷移
-# ------------------
+# 🩺 監視実行と状態遷移
 """チェック実行、連続失敗カウント、障害確定、復旧検知、対処、通知を
 1 回分まとめて行う。cron や systemd timer から定期実行する想定。
 dry-run では状態・履歴・対処・通知のいずれも変更／実行しない。"""
@@ -33,9 +31,7 @@ def _safe_float(value: Any) -> float | None:
 def run_once(cfg: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
     if dry_run:
         return _run_once_locked(cfg, dry_run=True)
-    # ------------------
-    # 通常実行は排他ロックで重なりを防ぐ
-    # ------------------
+    # 📌 通常実行は排他ロックで重なりを防ぐ
     with state_mod.run_lock(cfg["state_dir"]):
         return _run_once_locked(cfg, dry_run=False)
 
@@ -136,9 +132,7 @@ def _run_once_locked(cfg: dict[str, Any],
     }
 
 
-# ------------------
-# 対処の要否判定
-# ------------------
+# 📌 対処の要否判定
 def _maybe_act(check: dict[str, Any], entry: dict[str, Any],
                before: dict[str, Any], now: float, cooldown: float,
                dry_run: bool, events: list[dict[str, Any]]) -> None:

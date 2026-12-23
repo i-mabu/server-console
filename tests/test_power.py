@@ -1,6 +1,4 @@
-# ------------------
-# 電源コマンドのテスト
-# ------------------
+# 🧪 電源コマンドのテスト
 """再起動・シャットダウン予約の検証。本物の電源操作は一切せず、
 偽 shutdown コマンドとモック runner のみで検証する。"""
 
@@ -35,9 +33,7 @@ PASSWORD = "test-password-123"
 HOSTNAME = "test-host"
 
 
-# ------------------
-# 偽 shutdown コマンド（argv 記録＋予約ファイル再現）
-# ------------------
+# 📁 偽 shutdown コマンド（argv 記録＋予約ファイル再現）
 def fake_shutdown_script(log_path: Path, scheduled_path: Path) -> str:
     return f"""#!{sys.executable}
 import sys, time
@@ -84,9 +80,7 @@ def make_power_cfg(tmp: str, command: str, scheduled: Path,
     return validate_config(raw)
 
 
-# ------------------
-# 設定検証
-# ------------------
+# ⚙️ 設定検証
 class PowerConfigTest(unittest.TestCase):
     def test_legacy_config_defaults_disabled(self):
         cfg = validate_config({"portal": {"bind": "127.0.0.1"}})
@@ -122,9 +116,7 @@ class PowerConfigTest(unittest.TestCase):
                 "enabled": True, "command": "shutdown -r"}})
 
 
-# ------------------
-# 部品の検証
-# ------------------
+# 🧪 部品の検証
 class PowerPartsTest(unittest.TestCase):
     def test_sanitize_message(self):
         self.assertEqual(sanitize_message("  理由\nです\t"), "理由 です")
@@ -166,9 +158,7 @@ class PowerPartsTest(unittest.TestCase):
         self.assertIsNone(parse_scheduled("USEC=abc\nMODE=reboot\n"))
 
 
-# ------------------
-# マネージャー（モック runner）
-# ------------------
+# 📌 マネージャー（モック runner）
 class PowerManagerTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -261,9 +251,7 @@ class PowerManagerTest(unittest.TestCase):
         self.assertNotIn("secret123", str(ctx.exception))
 
 
-# ------------------
-# API 統合（偽 shutdown）
-# ------------------
+# 🌐 API 統合（偽 shutdown）
 class PowerApiTest(unittest.TestCase):
     def setUp(self):
         os.environ["SERVERPORTAL_TEST_TOKEN"] = "peer-token-for-test"
@@ -280,9 +268,7 @@ class PowerApiTest(unittest.TestCase):
         cfg = make_power_cfg(self._tmp.name, str(self.command),
                              self.scheduled)
         self.app = PortalApp(cfg)
-        # ------------------
-        # 実ホスト名に依存しないよう差し替える
-        # ------------------
+        # 📌 実ホスト名に依存しないよう差し替える
         self.app.power._hostname = lambda: HOSTNAME
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0), make_handler(self.app))
@@ -359,21 +345,15 @@ class PowerApiTest(unittest.TestCase):
         self.assertFalse(self.log.exists())
 
     def test_reboot_flow_and_audit(self):
-        # ------------------
-        # ホスト名不一致は拒否
-        # ------------------
+        # 📌 ホスト名不一致は拒否
         status, _ = self._post_json("/api/v1/power/reboot", {
             "delay_minutes": 5, "confirm_hostname": "wrong"})
         self.assertEqual(status, 400)
-        # ------------------
-        # シャットダウンは分離されて拒否
-        # ------------------
+        # 🧹 シャットダウンは分離されて拒否
         status, _ = self._post_json("/api/v1/power/shutdown", {
             "delay_minutes": 5, "confirm_hostname": HOSTNAME})
         self.assertEqual(status, 403)
-        # ------------------
-        # 正常な予約
-        # ------------------
+        # 📌 正常な予約
         status, result = self._post_json("/api/v1/power/reboot", {
             "delay_minutes": 5, "message": "更新のため",
             "confirm_hostname": HOSTNAME})
@@ -384,9 +364,7 @@ class PowerApiTest(unittest.TestCase):
         status_data = self._get_json("/api/v1/power/status")
         self.assertTrue(status_data["scheduled"])
         self.assertEqual(status_data["message"], "更新のため")
-        # ------------------
-        # 二重予約は 409、置き換えは可
-        # ------------------
+        # 📌 二重予約は 409、置き換えは可
         status, _ = self._post_json("/api/v1/power/reboot", {
             "delay_minutes": 10, "confirm_hostname": HOSTNAME})
         self.assertEqual(status, 409)
@@ -395,16 +373,12 @@ class PowerApiTest(unittest.TestCase):
             "replace": True})
         self.assertEqual(status, 200, result)
         self.assertTrue(result["replaced"])
-        # ------------------
-        # キャンセル
-        # ------------------
+        # 📌 キャンセル
         status, _ = self._post_json("/api/v1/power/cancel",
                                     {"confirm": True})
         self.assertEqual(status, 200)
         self.assertFalse(self.scheduled.exists())
-        # ------------------
-        # 監査ログ
-        # ------------------
+        # 📝 監査ログ
         audit = Path(self._tmp.name, "audit.jsonl").read_text(
             encoding="utf-8")
         self.assertIn('"event": "power"', audit)

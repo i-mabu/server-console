@@ -1,6 +1,4 @@
-# ------------------
-# Web 画面（埋め込み HTML/CSS/JS）
-# ------------------
+# 🎨 Web 画面（埋め込み HTML/CSS/JS）
 """外部アセットなしの単一ページ画面。CDN・外部フォント・外部画像を
 一切読み込まないため、オフライン環境でも表示できる。"""
 
@@ -17,9 +15,7 @@ try{var t=localStorage.getItem("serverportal-theme");if(t==="dark"||t==="light")
 </script>
 <style>
 /*
- * ------------------
- * デザイントークン
- * ------------------
+ * 🔐 デザイントークン
  */
 :root{
 --bg:#edf0f4;--surface:#ffffff;--surface-2:#f4f7fa;--surface-3:#e9eff5;
@@ -55,9 +51,7 @@ color-scheme:light}
 --shadow:0 1px 2px rgba(0,0,0,.35),0 6px 20px rgba(0,0,0,.28);
 --shadow-pop:0 10px 32px rgba(0,0,0,.45);color-scheme:dark}
 /*
- * ------------------
- * 基本
- * ------------------
+ * 📌 基本
  */
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -71,9 +65,7 @@ border-radius:4px}
 *{transition:none!important;animation:none!important}
 html{scroll-behavior:auto}}
 /*
- * ------------------
- * ヘッダー
- * ------------------
+ * 📌 ヘッダー
  */
 header{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;
 gap:.6rem 1rem;align-items:center;justify-content:space-between;
@@ -108,9 +100,7 @@ border-color:transparent}
 .updated{color:var(--faint);font-size:.8rem;
 font-variant-numeric:tabular-nums}
 /*
- * ------------------
- * ボタン
- * ------------------
+ * 📌 ボタン
  */
 button{white-space:nowrap;background:var(--accent);color:#fff;border:1px solid
 transparent;border-radius:var(--radius-s);padding:.42rem .85rem;
@@ -128,9 +118,7 @@ button:disabled:hover{background:var(--accent)}
 button.sub:disabled:hover{background:var(--surface)}
 @media (pointer:coarse){button{min-height:44px}}
 /*
- * ------------------
- * レイアウト
- * ------------------
+ * 🎨 レイアウト
  */
 main{max-width:1240px;margin:0 auto;padding:1.1rem;display:grid;
 gap:1rem}
@@ -150,9 +138,7 @@ h3{font-size:.92rem;margin:1.1rem 0 .5rem}
 code{font-family:var(--mono);font-size:.85em;background:var(--surface-3);
 padding:.08rem .38rem;border-radius:6px;overflow-wrap:anywhere}
 /*
- * ------------------
- * バナー
- * ------------------
+ * 📌 バナー
  */
 .banner{display:flex;gap:.7rem;align-items:flex-start;
 border-radius:var(--radius);padding:.85rem 1rem;border:1px solid var(--line);
@@ -170,9 +156,7 @@ color:var(--warn);font-weight:700}
 color:var(--ng);font-weight:700}
 .banner.ng::before{content:"!";background:var(--ng);color:#fff}
 /*
- * ------------------
- * タブ
- * ------------------
+ * 📌 タブ
  */
 nav.tabs{display:flex;gap:.3rem;padding:.32rem;background:var(--surface);
 border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
@@ -184,9 +168,7 @@ nav.tabs button:hover{background:var(--surface-2);color:var(--text)}
 nav.tabs button[aria-selected="true"]{background:var(--accent);
 color:#fff;box-shadow:var(--shadow)}
 /*
- * ------------------
- * メトリクス
- * ------------------
+ * 📌 メトリクス
  */
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.9rem;
 align-items:start}
@@ -224,9 +206,7 @@ details.net summary{cursor:pointer;padding:.25rem 0;color:var(--accent);
 font-weight:600}
 details.net div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /*
- * ------------------
- * サーバー概要
- * ------------------
+ * 📌 サーバー概要
  */
 .overview-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem 1.4rem}
 .overview-group h3{margin:0 0 .55rem;font-size:.8rem;color:var(--faint);
@@ -244,9 +224,7 @@ font-size:.79rem;font-weight:400}
 @media (max-width:900px){.overview-grid{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:560px){.overview-grid{grid-template-columns:1fr;gap:.9rem}}
 /*
- * ------------------
- * 電源コマンド（危険操作）
- * ------------------
+ * ⚠️ 電源コマンド（危険操作）
  */
 .card.power{border-color:var(--ng);border-width:1.5px}
 .card.power h2{color:var(--ng)}
@@ -284,9 +262,7 @@ overflow-wrap:anywhere}
 font-size:.87rem;font-weight:600;margin-top:.9rem}
 .modal .row{justify-content:flex-end;margin-top:1.15rem}
 /*
- * ------------------
- * グラフ
- * ------------------
+ * 📌 グラフ
  */
 .legend{display:flex;gap:.5rem;flex-wrap:wrap;margin:0;
 color:var(--muted);font-size:.83rem}
@@ -296,9 +272,7 @@ padding:.18rem .6rem;border-radius:999px}
 .legend i{width:.7rem;height:.7rem;border-radius:3px}
 canvas{width:100%;height:190px;display:block}
 /*
- * ------------------
- * テーブル
- * ------------------
+ * 🗄️ テーブル
  */
 .scroll{overflow:auto;max-width:100%;max-height:540px;
 border:1px solid var(--line);border-radius:10px;background:var(--surface)}
@@ -335,9 +309,7 @@ background:currentColor;flex:none}
 background:var(--surface-2);border:1px solid var(--line);
 border-radius:8px;padding:.22rem .55rem;margin:.14rem .1rem}
 /*
- * ------------------
- * 状態表示
- * ------------------
+ * 🎨 状態表示
  */
 .empty p{margin:.25rem 0}
 .empty{border:1.5px dashed var(--line);border-radius:10px;
@@ -360,9 +332,7 @@ ul.events{margin:.4rem 0;padding-left:1.2rem;color:var(--muted);
 font-size:.87rem}
 ul.events li{margin:.22rem 0;overflow-wrap:anywhere}
 /*
- * ------------------
- * ツールバー・入力
- * ------------------
+ * 📌 ツールバー・入力
  */
 .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .toolbar{background:var(--surface-2);border:1px solid var(--line);
@@ -387,9 +357,7 @@ button.file-name{background:none;border:0;color:var(--accent);
 font-weight:600;padding:.3rem .2rem;min-height:36px;text-align:left}
 button.file-name:hover{background:var(--accent-soft)}
 /*
- * ------------------
- * ターミナル
- * ------------------
+ * 📌 ターミナル
  */
 .term{background:#0b1017;color:#e6edf3;border:1px solid #26313d;
 border-radius:12px;padding:.8rem .9rem;font-family:var(--mono);
@@ -400,9 +368,7 @@ white-space:pre;outline:none;box-shadow:inset 0 2px 14px rgba(0,0,0,.45)}
 .term-input{margin-top:.7rem}
 .term-input input{flex:1;min-width:0;font-family:var(--mono)}
 /*
- * ------------------
- * ファイル・Docker 表
- * ------------------
+ * 📁 ファイル・Docker 表
  */
 #file-list table,#docker-containers table,#docker-images table,
 #docker-volumes table,#docker-networks table{min-width:660px}
@@ -411,9 +377,7 @@ white-space:pre;outline:none;box-shadow:inset 0 2px 14px rgba(0,0,0,.45)}
 #file-list td:first-child{max-width:280px;overflow:hidden;
 text-overflow:ellipsis}
 /*
- * ------------------
- * レスポンシブ
- * ------------------
+ * 📌 レスポンシブ
  */
 @media (max-width:900px){
 .grid{grid-template-columns:repeat(2,1fr)}
@@ -546,9 +510,7 @@ thead th,tbody td{padding:.5rem .55rem}}
 let csrfToken = "";
 let allowActions = false;
 let lastSamples = [];
-// ------------------
-// テーマ（自動 / ライト / ダーク）
-// ------------------
+// 📌 テーマ（自動 / ライト / ダーク）
 function currentTheme() {
   try {
     return localStorage.getItem("serverportal-theme") || "auto";
@@ -566,7 +528,7 @@ function applyTheme(theme) {
     } else {
       localStorage.setItem("serverportal-theme", theme);
     }
-  } catch (e) { /* ------- 保存できなくても表示は切り替える ----------- */ }
+  } catch (e) { /* 💡 保存できなくても表示は切り替える */ }
   const labels = {auto: "テーマ: 自動", light: "テーマ: ライト",
     dark: "テーマ: ダーク"};
   document.getElementById("theme-toggle").textContent =
@@ -1150,9 +1112,7 @@ function disabledHtml(name, section) {
     "を追加して Portal を再起動すると使えます" +
     "（パスワード設定必須。危険性は README / SECURITY.md 参照）。</p></div>";
 }
-// ------------------
-// タブ切替
-// ------------------
+// 📌 タブ切替
 document.querySelectorAll("nav.tabs button").forEach(function (btn) {
   btn.addEventListener("click", function () {
     document.querySelectorAll("nav.tabs button").forEach(function (b) {
@@ -1192,9 +1152,7 @@ function renderFeatures() {
   if (location.hash === "#files") loadFiles();
   if (location.hash === "#docker") loadDocker();
 }
-// ------------------
-// 電源コマンド
-// ------------------
+// 🤖 電源コマンド
 let powerRendered = false;
 let powerStatus = null;
 let powerPending = null;
@@ -1414,9 +1372,7 @@ document.addEventListener("keydown", function (e) {
     closePowerModal();
   }
 });
-// ------------------
-// ターミナル
-// ------------------
+// 📌 ターミナル
 let termId = null, termSince = 0, termTimer = null, termPolling = false;
 let termLines = [[]], termRow = 0, termCol = 0, termStyle = "";
 let termRows = 24, termCols = 80, termPending = "";
@@ -1491,7 +1447,7 @@ async function closeTerminal() {
   const id = termId;
   stopTerminalPolling();
   try { await apiJson("/api/v1/terminal/sessions/" + id + "/close", {}); }
-  catch (e) { /* ------- 終了済みでも画面は閉じる ----------- */ }
+  catch (e) { /* 💡 終了済みでも画面は閉じる */ }
   termStatus("終了しました");
 }
 function stopTerminalPolling() {
@@ -1548,7 +1504,7 @@ async function resizeTerminal() {
   try {
     await apiJson("/api/v1/terminal/sessions/" + termId + "/resize",
       size);
-  } catch (e) { /* ------- 次回ポーリングで切断検知 ----------- */ }
+  } catch (e) { /* 💡 次回ポーリングで切断検知 */ }
 }
 function termKeydown(e) {
   if (!termId) return;
@@ -1573,9 +1529,7 @@ function termKeydown(e) {
     e.preventDefault(); sendTerminal(e.key);
   }
 }
-// ------------------
-// 文字幅（全角・結合文字の近似）
-// ------------------
+// 📌 文字幅（全角・結合文字の近似）
 function termCharWidth(ch) {
   const cp = ch.codePointAt(0);
   if (cp === 0x200d || (cp >= 0x300 && cp <= 0x36f) ||
@@ -1594,9 +1548,7 @@ function termCharWidth(ch) {
 function termPutChar(ch) {
   const width = termCharWidth(ch);
   if (width === 0) {
-    // ------------------
-    // 結合文字は直前のセルへ付ける
-    // ------------------
+    // 📌 結合文字は直前のセルへ付ける
     const line = termLines[termRow];
     if (line && termCol > 0 && line[termCol - 1]) {
       line[termCol - 1].ch += ch;
@@ -1631,9 +1583,7 @@ function termSgr(params) {
   });
   termStyle = style;
 }
-// ------------------
-// カーソル位置報告（DSR応答）
-// ------------------
+// 🚃 カーソル位置報告（DSR応答）
 function termCursorReport(privateMode) {
   const top = Math.max(0, termLines.length - termRows);
   const row = Math.max(1, Math.min(termRows, termRow - top + 1));
@@ -1641,9 +1591,7 @@ function termCursorReport(privateMode) {
   return "\\u001b[" + (privateMode ? "?" : "") + row + ";" + col +
     (privateMode ? ";1" : "") + "R";
 }
-// ------------------
-// CSI問い合わせへの応答
-// ------------------
+// 📌 CSI問い合わせへの応答
 function termCsiReply(prefix, params, intermediate, cmd) {
   const nums = params.split(";")
     .map(function (v) { return parseInt(v, 10) || 0; });
@@ -1670,9 +1618,7 @@ function termCsiReply(prefix, params, intermediate, cmd) {
     return "\\u001b[?0u";
   }
   if (cmd === "p" && intermediate === "$") {
-    // ------------------
-    // DECRQM: 未対応モードとして応答
-    // ------------------
+    // 📌 DECRQM: 未対応モードとして応答
     return "\\u001b[" + prefix + n + ";0$y";
   }
   if (cmd === "t" && prefix === "" && intermediate === "") {
@@ -1694,9 +1640,7 @@ function termCsiReply(prefix, params, intermediate, cmd) {
   }
   return "";
 }
-// ------------------
-// OSC問い合わせへの応答
-// ------------------
+// 📌 OSC問い合わせへの応答
 function termOscReply(body, terminator) {
   const parts = body.split(";");
   const code = parts[0];
@@ -1712,24 +1656,18 @@ function termOscReply(body, terminator) {
       terminator;
   }
   if (code === "52") {
-    // ------------------
-    // クリップボード内容は返さない（空で応答）
-    // ------------------
+    // 📌 クリップボード内容は返さない（空で応答）
     return "\\u001b]52;" + (parts[1] || "c") + ";" + terminator;
   }
   return "";
 }
-// ------------------
-// DCS問い合わせへの応答
-// ------------------
+// 📌 DCS問い合わせへの応答
 function termDcsReply(body) {
   if (body.indexOf("+q") === 0) return "\\u001bP0+r\\u001b\\\\";
   if (body.indexOf("$q") === 0) return "\\u001bP0$r\\u001b\\\\";
   return "";
 }
-// ------------------
-// CSIの画面操作
-// ------------------
+// 🎨 CSIの画面操作
 function termCsiApply(prefix, params, intermediate, cmd) {
   const nums = params.split(";")
     .map(function (v) { return parseInt(v, 10) || 0; });
@@ -1797,9 +1735,7 @@ function termCsiApply(prefix, params, intermediate, cmd) {
     termStyle = termSaved.style;
   }
 }
-// ------------------
-// 出力の解釈と問い合わせ応答
-// ------------------
+// 📌 出力の解釈と問い合わせ応答
 function termFeed(text) {
   text = termPending + text;
   termPending = "";
@@ -1872,9 +1808,7 @@ function termFeed(text) {
     else if (ch === "\\t") {
       termCol = Math.min(termCols - 1, termCol + 8 - (termCol % 8));
     } else if (ch >= " ") {
-      // ------------------
-      // サロゲートペアは1文字として扱う
-      // ------------------
+      // 📌 サロゲートペアは1文字として扱う
       const cp = text.codePointAt(i);
       const full = String.fromCodePoint(cp);
       termPutChar(full);
@@ -1912,9 +1846,7 @@ function renderTerminal() {
   }).join("\\n");
   el.scrollTop = el.scrollHeight;
 }
-// ------------------
-// ファイルマネージャー
-// ------------------
+// 📁 ファイルマネージャー
 let fileRoot = 0, filePath = "", fileEntries = [];
 function initFiles() {
   const roots = features.files.roots || [];
@@ -2152,9 +2084,7 @@ function openEditor(path, content, isNew) {
   });
   box.scrollIntoView({behavior: "smooth"});
 }
-// ------------------
-// Docker
-// ------------------
+// 📌 Docker
 function initDocker() {
   document.getElementById("docker-body").innerHTML =
     '<div class="row toolbar"><button type="button" class="sub" id="docker-reload">再読み込み</button>' +
@@ -2273,7 +2203,7 @@ async function loadDockerLists() {
           esc(im.tag) + "</td><td>" + esc(im.size) + "</td><td>" +
           esc(im.created_at) + "</td></tr>";
       }).join("") + "</tbody></table>";
-  } catch (e) { /* ------- コンテナ側でエラー表示済み ----------- */ }
+  } catch (e) { /* 💡 コンテナ側でエラー表示済み */ }
   try {
     const volumes = await api("/api/v1/docker/volumes");
     document.getElementById("docker-volumes").innerHTML =
@@ -2290,7 +2220,7 @@ async function loadDockerLists() {
         return "<tr><td>" + esc(n.name) + "</td><td>" + esc(n.driver) +
           "</td><td>" + esc(n.scope) + "</td></tr>";
       }).join("") + "</tbody></table>";
-  } catch (e) { /* ------- 同上 ----------- */ }
+  } catch (e) { /* 💡 同上 */ }
 }
 let autoRefresh = true;
 async function refresh() {

@@ -1,6 +1,4 @@
-# ------------------
-# Docker コンテナ情報の取得と操作
-# ------------------
+# 📌 Docker コンテナ情報の取得と操作
 """docker CLI を argv 実行（shell 不使用）して、コンテナ・イメージ・
 ボリューム・ネットワーク・統計の取得と、start/stop/restart の操作を
 行う。inspect では環境変数やラベル等の秘密を含みうる項目を返さず、
@@ -14,18 +12,12 @@ import re
 import subprocess
 from typing import Any, Callable
 
-# ------------------
-# runner の型（テストでは差し替え可能）
-# ------------------
-# ------------------
-# runner(argv, timeout) -> (終了コード, stdout, stderr) を返す
+# 🧪 runner の型（テストでは差し替え可能）
+# 🧹 runner(argv, timeout) -> (終了コード, stdout, stderr) を返す
 # 呼び出し可能オブジェクト。既定は subprocess.run による実行。
-# ------------------
 Runner = Callable[[list[str], float], tuple[int, str, str]]
 
-# ------------------
-# 定数
-# ------------------
+# 🧩 定数
 _FORMAT_JSON = "{{json .}}"
 _CONTAINER_REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}$")
 _ALLOWED_ACTIONS = ("start", "stop", "restart")
@@ -34,18 +26,14 @@ _LOG_MAX_LINES = 2000
 _LOG_MAX_BYTES = 256 * 1024
 _LOG_MAX_LINE_CHARS = 4000
 _STDERR_SUMMARY_CHARS = 300
-# ------------------
-# stderr 要約に秘密を混ぜないためのマスク
-# ------------------
+# 🔐 stderr 要約に秘密を混ぜないためのマスク
 _SECRET_TEXT_RE = re.compile(
     r"(?i)((?:--?)?[\w\-]*(?:password|passwd|token|secret"
     r"|api[-_]?key|auth)[\w\-]*(?:=|\s+))\S+")
 _URL_CREDENTIAL_RE = re.compile(r"(://[^:/@\s]+:)[^@\s]+@")
 
 
-# ------------------
-# エラー型
-# ------------------
+# ⚠️ エラー型
 class DockerError(Exception):
     """Docker 操作のエラー。status は HTTP ステータス相当の整数。"""
 
@@ -55,9 +43,7 @@ class DockerError(Exception):
         self.message = message
 
 
-# ------------------
-# コンテナ参照の検証
-# ------------------
+# 🧪 コンテナ参照の検証
 def validate_container_ref(ref: str) -> bool:
     """コンテナ名・ID として安全な参照かどうかを返す。
 
@@ -68,9 +54,7 @@ def validate_container_ref(ref: str) -> bool:
         and _CONTAINER_REF_RE.fullmatch(ref) is not None
 
 
-# ------------------
-# JSON Lines の解析
-# ------------------
+# 📌 JSON Lines の解析
 def parse_json_lines(text: str) -> list[dict[str, Any]]:
     """1 行 1 JSON のテキストを辞書のリストにする。壊れた行は無視。"""
     rows: list[dict[str, Any]] = []
@@ -89,9 +73,7 @@ def parse_json_lines(text: str) -> list[dict[str, Any]]:
     return rows
 
 
-# ------------------
-# フィールド正規化ヘルパー
-# ------------------
+# 📌 フィールド正規化ヘルパー
 def _text(value: Any) -> str:
     """値を表示用文字列にする。欠落・複合型は空文字。"""
     if value is None or isinstance(value, (dict, list)):
@@ -106,9 +88,7 @@ def _int(value: Any) -> int:
     if isinstance(value, bool):
         return int(value)
     try:
-        # ------------------
-        # 文字列の数値も受ける
-        # ------------------
+        # 📌 文字列の数値も受ける
         return int(value)
     except (TypeError, ValueError):
         return 0
@@ -120,9 +100,7 @@ def _name(value: Any) -> str:
     return name[1:] if name.startswith("/") else name
 
 
-# ------------------
-# 一覧系の解析
-# ------------------
+# 📌 一覧系の解析
 def parse_containers(text: str) -> list[dict[str, Any]]:
     """``docker ps -a --format '{{json .}}'`` の出力を正規化する。"""
     return [{
@@ -182,15 +160,11 @@ def parse_stats(text: str) -> list[dict[str, Any]]:
     } for row in parse_json_lines(text)]
 
 
-# ------------------
-# stderr 要約（切り詰め＋秘密マスク）
-# ------------------
+# 🔐 stderr 要約（切り詰め＋秘密マスク）
 def _stderr_summary(stderr: str) -> str:
     text = _SECRET_TEXT_RE.sub(r"\1***", stderr or "")
     text = _URL_CREDENTIAL_RE.sub(r"\1***@", text)
-    # ------------------
-    # 制御文字を除き、空白を畳んで 1 行にする
-    # ------------------
+    # 📌 制御文字を除き、空白を畳んで 1 行にする
     text = re.sub(r"[\x00-\x1f\x7f]+", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     if len(text) > _STDERR_SUMMARY_CHARS:
@@ -198,9 +172,7 @@ def _stderr_summary(stderr: str) -> str:
     return text
 
 
-# ------------------
-# 既定 runner（subprocess、shell 不使用）
-# ------------------
+# 📌 既定 runner（subprocess、shell 不使用）
 def _default_runner(argv: list[str],
                     timeout: float) -> tuple[int, str, str]:
     proc = subprocess.run(argv, capture_output=True, text=True,
@@ -209,9 +181,7 @@ def _default_runner(argv: list[str],
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-# ------------------
-# 設定値の正規化
-# ------------------
+# ⚙️ 設定値の正規化
 def _timeout_seconds(value: Any) -> float:
     if isinstance(value, bool):
         return _DEFAULT_TIMEOUT_SECONDS
@@ -224,9 +194,7 @@ def _timeout_seconds(value: Any) -> float:
     return min(seconds, 300.0)
 
 
-# ------------------
-# Docker クライアント
-# ------------------
+# 📌 Docker クライアント
 class DockerClient:
     """docker CLI の薄いラッパー。
 
@@ -249,9 +217,7 @@ class DockerClient:
             cfg.get("timeout_seconds", _DEFAULT_TIMEOUT_SECONDS))
         self._runner = runner if runner is not None else _default_runner
 
-    # ------------------
-    # 共通実行（エラー変換）
-    # ------------------
+    # ⚠️ 共通実行（エラー変換）
     def _run(self, argv: list[str],
              check_enabled: bool = True) -> tuple[str, str]:
         if check_enabled and not self.enabled:
@@ -286,18 +252,14 @@ class DockerClient:
             raise DockerError(502, message)
         return stdout or "", stderr or ""
 
-    # ------------------
-    # 参照検証（不正なら 400）
-    # ------------------
+    # 🧪 参照検証（不正なら 400）
     @staticmethod
     def _require_ref(ref: str) -> str:
         if not validate_container_ref(ref):
             raise DockerError(400, "コンテナ名または ID が不正です")
         return ref
 
-    # ------------------
-    # 一覧取得
-    # ------------------
+    # 📌 一覧取得
     def containers(self) -> list[dict[str, Any]]:
         stdout, _stderr = self._run(
             [self.command, "ps", "-a", "--format", _FORMAT_JSON])
@@ -322,16 +284,12 @@ class DockerClient:
         argv = [self.command, "stats", "--no-stream",
                 "--format", _FORMAT_JSON]
         if ref is not None:
-            # ------------------
-            # stats は -- の受理が不明なため検証済み参照を直接置く
-            # ------------------
+            # 🧪 stats は -- の受理が不明なため検証済み参照を直接置く
             argv.append(self._require_ref(ref))
         stdout, _stderr = self._run(argv)
         return parse_stats(stdout)
 
-    # ------------------
-    # inspect 要約（env・labels は返さない）
-    # ------------------
+    # 📌 inspect 要約（env・labels は返さない）
     def inspect(self, ref: str) -> dict[str, Any]:
         stdout, _stderr = self._run(
             [self.command, "inspect", "--", self._require_ref(ref)])
@@ -345,9 +303,7 @@ class DockerClient:
                 502, "Docker inspect の応答を解析できませんでした")
         return _inspect_summary(data[0])
 
-    # ------------------
-    # ログ取得
-    # ------------------
+    # 📝 ログ取得
     def logs(self, ref: str, tail: int = 200) -> dict[str, Any]:
         if isinstance(tail, bool):
             tail = 200
@@ -359,9 +315,7 @@ class DockerClient:
         stdout, stderr = self._run(
             [self.command, "logs", "--tail", str(tail), "--",
              self._require_ref(ref)])
-        # ------------------
-        # コンテナの標準エラー出力もログとして結合する
-        # ------------------
+        # ⚠️ コンテナの標準エラー出力もログとして結合する
         combined = stdout
         if stderr:
             if combined and not combined.endswith("\n"):
@@ -369,9 +323,7 @@ class DockerClient:
             combined += stderr
         return {"lines": _truncate_log_lines(combined, tail)}
 
-    # ------------------
-    # start / stop / restart
-    # ------------------
+    # 📌 start / stop / restart
     def action(self, ref: str, action: str) -> dict[str, Any]:
         if not self.allow_actions:
             raise DockerError(
@@ -382,15 +334,11 @@ class DockerClient:
                 400, "許可されていない操作です"
                      "（start / stop / restart のみ）")
         ref = self._require_ref(ref)
-        # ------------------
-        # -- でオプション解釈を止める（参照も検証済み）
-        # ------------------
+        # ⚙️ -- でオプション解釈を止める（参照も検証済み）
         self._run([self.command, action, "--", ref])
         return {"ok": True, "message": f"{ref} を {action} しました"}
 
-    # ------------------
-    # 利用可否確認（doctor 用、例外を投げない）
-    # ------------------
+    # 🧪 利用可否確認（doctor 用、例外を投げない）
     def available(self) -> dict[str, Any]:
         try:
             stdout, _stderr = self._run(
@@ -400,9 +348,7 @@ class DockerClient:
         except DockerError as exc:
             return {"available": False, "version": "",
                     "error": str(exc)}
-        # ------------------
-        # doctor を落とさない
-        # ------------------
+        # 📌 doctor を落とさない
         except Exception as exc:
             return {"available": False, "version": "",
                     "error": "Docker の状態を確認できませんでした"
@@ -416,28 +362,20 @@ class DockerClient:
         return {"available": True, "version": version[:100], "error": ""}
 
 
-# ------------------
-# ログの行数・バイト上限での切り詰め
-# ------------------
+# 📝 ログの行数・バイト上限での切り詰め
 def _truncate_log_lines(text: str, max_lines: int) -> list[str]:
     encoded = text.encode("utf-8", "replace")
     if len(encoded) > _LOG_MAX_BYTES:
-        # ------------------
-        # 直近のログを残すため末尾だけを保持する
-        # ------------------
+        # 📝 直近のログを残すため末尾だけを保持する
         text = encoded[-_LOG_MAX_BYTES:].decode("utf-8", "replace")
-        # ------------------
-        # 途中から始まる先頭行は捨てる
-        # ------------------
+        # 📌 途中から始まる先頭行は捨てる
         _partial, _sep, text = text.partition("\n")
     lines = text.splitlines()
     lines = [line[:_LOG_MAX_LINE_CHARS] for line in lines]
     return lines[-max_lines:]
 
 
-# ------------------
-# inspect 要約の組み立て
-# ------------------
+# 📌 inspect 要約の組み立て
 def _inspect_summary(item: dict[str, Any]) -> dict[str, Any]:
     config = item.get("Config") if isinstance(item.get("Config"), dict) \
         else {}
@@ -447,9 +385,7 @@ def _inspect_summary(item: dict[str, Any]) -> dict[str, Any]:
         if isinstance(item.get("NetworkSettings"), dict) else {}
     host_config = item.get("HostConfig") \
         if isinstance(item.get("HostConfig"), dict) else {}
-    # ------------------
-    # 停止中は Ports が空のことがあるため PortBindings を使う
-    # ------------------
+    # 🧹 停止中は Ports が空のことがあるため PortBindings を使う
     ports_source = network.get("Ports")
     if not isinstance(ports_source, dict) or not ports_source:
         ports_source = host_config.get("PortBindings")
@@ -499,9 +435,7 @@ def _inspect_ports(source: Any) -> list[dict[str, Any]]:
                 "host_port": _text(binding.get("HostPort")),
                 "protocol": protocol or "tcp",
             })
-    # ------------------
-    # 表示順を安定させる（ポート番号順）
-    # ------------------
+    # 🎨 表示順を安定させる（ポート番号順）
     def sort_key(entry: dict[str, Any]) -> tuple[int, str, str]:
         number = entry["container_port"].split("/", 1)[0]
         return (_int(number), entry["protocol"], entry["host_port"])

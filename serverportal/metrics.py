@@ -1,6 +1,4 @@
-# ------------------
-# システム情報の収集
-# ------------------
+# 📌 システム情報の収集
 """CPU・メモリ・disk・ネットワーク・プロセス・待ち受けポート・
 systemd サービス状態を標準ライブラリと /proc から収集する。
 取得できない項目は None / 空で返し、画面全体を落とさない。"""
@@ -18,9 +16,7 @@ from pathlib import Path
 from typing import Any
 
 
-# ------------------
-# 基本ヘルパー
-# ------------------
+# 📌 基本ヘルパー
 def _read_text(path: str) -> str:
     try:
         return Path(path).read_text(encoding="utf-8", errors="replace")
@@ -70,9 +66,7 @@ class CpuSampler:
         return round((1 - idle_delta / total_delta) * 100, 1)
 
 
-# ------------------
-# メトリクス本体
-# ------------------
+# 📌 メトリクス本体
 def collect_metrics(cpu: CpuSampler) -> dict[str, Any]:
     info = _meminfo()
     mem_total = info.get("MemTotal", 0)
@@ -137,9 +131,7 @@ def collect_metrics(cpu: CpuSampler) -> dict[str, Any]:
     }
 
 
-# ------------------
-# 仮想インターフェース判定
-# ------------------
+# 📌 仮想インターフェース判定
 _VIRTUAL_PREFIXES = ("veth", "br-", "docker", "virbr", "vnet", "tap",
                      "kube", "cni", "flannel", "cali")
 
@@ -166,9 +158,7 @@ def parse_network_dev(text: str) -> list[dict[str, Any]]:
             })
         except ValueError:
             continue
-    # ------------------
-    # 主要IFを先に、次に通信量の多い順
-    # ------------------
+    # 🌐 主要IFを先に、次に通信量の多い順
     interfaces.sort(key=lambda n: (n["virtual"],
                                    -(n["rx_bytes"] + n["tx_bytes"])))
     return interfaces
@@ -178,9 +168,7 @@ def _network() -> list[dict[str, Any]]:
     return parse_network_dev(_read_text("/proc/net/dev"))
 
 
-# ------------------
-# コマンドラインの秘密値マスク
-# ------------------
+# 🔐 コマンドラインの秘密値マスク
 _SECRET_ARG_RE = re.compile(
     r"(?i)(--?(?:password|passwd|token|secret|api[-_]?key|auth)"
     r"(?:=|\s+))\S+")
@@ -192,9 +180,7 @@ def redact_command(command: str) -> str:
     return masked
 
 
-# ------------------
-# プロセス上位
-# ------------------
+# 📌 プロセス上位
 def parse_proc_stat(text: str) -> tuple[int, int]:
     """stat から (RSSページ数, CPUティック) を返す。
 
@@ -261,9 +247,7 @@ def top_processes(limit: int = 15,
     return processes[:limit]
 
 
-# ------------------
-# 待ち受けポート
-# ------------------
+# 📌 待ち受けポート
 def listening_ports() -> list[dict[str, Any]]:
     ports: dict[tuple[str, int], dict[str, Any]] = {}
     for proto, filename in (("tcp", "tcp"), ("tcp6", "tcp6"),
@@ -282,9 +266,7 @@ def listening_ports() -> list[dict[str, Any]]:
     return sorted(ports.values(), key=lambda p: (p["port"], p["protocol"]))
 
 
-# ------------------
-# systemd サービス
-# ------------------
+# 📌 systemd サービス
 def _run_argv(argv: list[str], timeout: float = 10) -> tuple[int, str]:
     try:
         proc = subprocess.run(argv, capture_output=True, text=True,
@@ -350,9 +332,7 @@ def service_action(unit: str, action: str) -> tuple[bool, str]:
     return False, f"{unit} の {action} に失敗しました（終了コード {proc.returncode}）"
 
 
-# ------------------
-# Guard 状態の読み取り（任意連携）
-# ------------------
+# 🔄 Guard 状態の読み取り（任意連携）
 def guard_summary(state_dir: str) -> dict[str, Any] | None:
     if not state_dir:
         return None
@@ -372,9 +352,7 @@ def guard_summary(state_dir: str) -> dict[str, Any] | None:
     events_file = base / "events.jsonl"
     if events_file.is_file():
         try:
-            # ------------------
-            # 末尾だけ読む（肥大化しても重くならない）
-            # ------------------
+            # 📌 末尾だけ読む（肥大化しても重くならない）
             with events_file.open("rb") as fh:
                 fh.seek(0, os.SEEK_END)
                 size = fh.tell()

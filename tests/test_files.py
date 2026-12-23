@@ -1,6 +1,4 @@
-# ------------------
-# ファイルマネージャー テスト
-# ------------------
+# 🧪 ファイルマネージャー テスト
 """一覧・読み書き・アップロード・削除と、パス走査やシンボリック
 リンク経由のルート外脱出拒否を検証する。"""
 
@@ -17,9 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from serverportal.files import FileError, FileManager
 
 
-# ------------------
-# テスト基盤
-# ------------------
+# 🧪 テスト基盤
 class FileManagerTestBase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -60,9 +56,7 @@ class FileManagerTestBase(unittest.TestCase):
         return path
 
 
-# ------------------
-# ルート情報と一覧
-# ------------------
+# 🧭 ルート情報と一覧
 class RootsAndListTest(FileManagerTestBase):
     def test_roots_info_hides_real_path_and_dedupes_names(self):
         other = Path(self._tmp.name) / "elsewhere" / "root"
@@ -144,9 +138,7 @@ class RootsAndListTest(FileManagerTestBase):
         self.assert_status(404, self.fm.list, 99)
 
 
-# ------------------
-# 読み書きとダウンロード
-# ------------------
+# 📌 読み書きとダウンロード
 class ReadWriteTest(FileManagerTestBase):
     def test_read_write_and_overwrite(self):
         result = self.fm.write_text(0, "new.txt", "こんにちは")
@@ -206,9 +198,7 @@ class ReadWriteTest(FileManagerTestBase):
                          "値")
 
 
-# ------------------
-# アップロード
-# ------------------
+# 📌 アップロード
 class UploadTest(FileManagerTestBase):
     def test_upload_and_overwrite(self):
         result = self.fm.upload(0, "", "up.bin", b"\x00\x01\x02")
@@ -237,9 +227,7 @@ class UploadTest(FileManagerTestBase):
         self.assertFalse((self.root / "big.bin").exists())
 
 
-# ------------------
-# 作成・移動・削除
-# ------------------
+# 📌 作成・移動・削除
 class MutateTest(FileManagerTestBase):
     def test_mkdir_and_rename(self):
         self.assertEqual(self.fm.mkdir(0, "newdir"), {"path": "newdir"})
@@ -315,9 +303,7 @@ class MutateTest(FileManagerTestBase):
         self.assertFalse((self.root / result["trash_path"]).exists())
 
 
-# ------------------
-# 書き込み許可の有無
-# ------------------
+# 📁 書き込み許可の有無
 class AllowWriteTest(FileManagerTestBase):
     def test_write_operations_rejected_read_allowed(self):
         self.write_file("a.txt", "読める")
@@ -332,9 +318,7 @@ class AllowWriteTest(FileManagerTestBase):
         self.assertTrue((self.root / "a.txt").exists())
 
 
-# ------------------
-# パス走査とリンク脱出
-# ------------------
+# 📁 パス走査とリンク脱出
 class SecurityTest(FileManagerTestBase):
     def test_dotdot_traversal_rejected(self):
         self.assert_status(403, self.fm.read_text, 0,

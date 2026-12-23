@@ -1,6 +1,4 @@
-# ------------------
-# 運用診断（doctor）
-# ------------------
+# 📌 運用診断（doctor）
 """設定・権限・依存コマンド・到達性を読み取り専用で診断する。
 設定変更やサービス操作は一切行わない。秘密値は表示しない。"""
 
@@ -62,9 +60,7 @@ def run_doctor(cfg: dict[str, Any],
             _check(results, "warn", "Cookie",
                    "cookie_secure = false です。"
                    "HTTPS 経由で使う場合は true にしてください")
-    # ------------------
-    # ポートの使用状況（起動中なら使用中が正常）
-    # ------------------
+    # 🚀 ポートの使用状況（起動中なら使用中が正常）
     probe = socket.socket()
     try:
         probe.settimeout(1)
@@ -109,9 +105,7 @@ def run_doctor(cfg: dict[str, Any],
         if token_env and not os.environ.get(str(token_env)):
             _check(results, "warn", f"ピア {peer.get('name')}",
                    f"環境変数 {token_env} が未設定です")
-    # ------------------
-    # 追加機能（ターミナル/ファイル/Docker）
-    # ------------------
+    # 📁 追加機能（ターミナル/ファイル/Docker）
     terminal_cfg = cfg.get("terminal", {})
     if terminal_cfg.get("enabled"):
         shell = str(terminal_cfg.get("shell", ""))
@@ -148,9 +142,7 @@ def run_doctor(cfg: dict[str, Any],
                    "（コマンド導入・デーモン起動・権限を確認）")
     else:
         _check(results, "ok", "Docker", "無効です")
-    # ------------------
-    # 電源コマンド（再起動・シャットダウン）
-    # ------------------
+    # 🤖 電源コマンド（再起動・シャットダウン）
     power_cfg = cfg.get("power", {})
     if power_cfg.get("enabled"):
         manager = PowerManager(dict(power_cfg))

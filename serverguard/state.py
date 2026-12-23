@@ -1,6 +1,4 @@
-# ------------------
-# 状態とイベント履歴
-# ------------------
+# 📝 状態とイベント履歴
 """state.json の原子書込と events.jsonl への追記、読み出しを行う。
 ServerPortal はこの 2 ファイルを読むだけで連携できる（任意連携）。
 実行排他ロック、イベントローテーション、破損状態の退避を含む。"""
@@ -35,9 +33,7 @@ def events_path(state_dir: str | Path) -> Path:
     return Path(state_dir) / "events.jsonl"
 
 
-# ------------------
-# 実行排他ロック
-# ------------------
+# 📌 実行排他ロック
 @contextmanager
 def run_lock(state_dir: str | Path) -> Iterator[None]:
     """timer の重なり実行を防ぐ。取得できない場合は例外。"""
@@ -57,9 +53,7 @@ def run_lock(state_dir: str | Path) -> Iterator[None]:
             fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
-# ------------------
-# 状態の読み書き
-# ------------------
+# 🔄 状態の読み書き
 def load_state(state_dir: str | Path,
                recover: bool = False) -> dict[str, Any]:
     path = state_path(state_dir)
@@ -73,9 +67,7 @@ def load_state(state_dir: str | Path,
         raise ValueError("unexpected state shape")
     except (OSError, ValueError):
         if recover:
-            # ------------------
-            # 破損ファイルを退避してから初期化
-            # ------------------
+            # 📁 破損ファイルを退避してから初期化
             stamp = datetime.now().strftime("%Y%m%d%H%M%S")
             quarantine = path.with_name(f"state.json.corrupt-{stamp}")
             try:
@@ -90,9 +82,7 @@ def save_state(state_dir: str | Path, state: dict[str, Any]) -> None:
     directory = Path(state_dir)
     directory.mkdir(parents=True, exist_ok=True)
     state["updated_at"] = now_iso()
-    # ------------------
-    # Portal の概要表示用（旧 Portal は無視する）
-    # ------------------
+    # 🎨 Portal の概要表示用（旧 Portal は無視する）
     state["guard_version"] = __version__
     fd, tmp_name = tempfile.mkstemp(dir=str(directory), suffix=".tmp")
     try:
@@ -110,9 +100,7 @@ def save_state(state_dir: str | Path, state: dict[str, Any]) -> None:
         raise
 
 
-# ------------------
-# イベント履歴
-# ------------------
+# 📝 イベント履歴
 def _rotate_events(directory: Path, max_bytes: int, keep: int) -> None:
     if max_bytes <= 0:
         return
@@ -165,9 +153,7 @@ def load_events(state_dir: str | Path, limit: int = 50) -> list[dict[str, Any]]:
     directory = Path(state_dir)
     lines = _read_tail_lines(events_path(directory))
     index = 1
-    # ------------------
-    # 足りなければ退避世代もさかのぼる
-    # ------------------
+    # 📌 足りなければ退避世代もさかのぼる
     while len(lines) < limit and index <= 30:
         rotated = directory / f"events.jsonl.{index}"
         if not rotated.is_file():

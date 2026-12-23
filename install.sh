@@ -1,9 +1,7 @@
 #!/bin/sh
-# ------------------------------------------------------------
-# ServerPortal / ServerGuard インストール
+# 🚀 ServerPortal / ServerGuard インストール
 # 既存設定は上書きしません。--dry-run で実行内容だけ表示します。
 # 使い方: ./install.sh [--dry-run] [--prefix DIR] [--config-dir DIR]
-# ------------------------------------------------------------
 set -eu
 
 PREFIX="/opt/serverportal-serverguard"
@@ -30,9 +28,7 @@ run() {
   fi
 }
 
-# ----------------------------------
-# Python バージョン確認（3.11 以上）
-# ----------------------------------
+# 🧪 Python バージョン確認（3.11 以上）
 if [ "$DRY_RUN" = "0" ]; then
   python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' || {
     echo "Python 3.11 以上が必要です" >&2
@@ -40,13 +36,9 @@ if [ "$DRY_RUN" = "0" ]; then
   }
 fi
 
-# ------------------
-# プログラム配置
-# ------------------
+# 📝 プログラム配置
 run mkdir -p "$PREFIX"
-# ------------------------------------------------
-# __pycache__ を除いて配置（古い .pyc の混入防止）
-# ------------------------------------------------
+# 📌 __pycache__ を除いて配置（古い .pyc の混入防止）
 if [ "$DRY_RUN" = "1" ]; then
   echo "[dry-run] serverportal / serverguard を $PREFIX へ配置"
 else
@@ -59,9 +51,7 @@ run cp -R "$SRC_DIR/config" "$SRC_DIR/deploy" "$SRC_DIR/docs" "$PREFIX/"
 run cp "$SRC_DIR/README.md" "$SRC_DIR/SECURITY.md" "$SRC_DIR/LICENSE" \
   "$SRC_DIR/CHANGELOG.md" "$PREFIX/"
 
-# ------------------------------
-# 設定配置（既存は上書きしない）
-# ------------------------------
+# ⚙️ 設定配置（既存は上書きしない）
 run mkdir -p "$CONFIG_DIR"
 for name in serverportal serverguard; do
   if [ -e "$CONFIG_DIR/$name.toml" ]; then
@@ -72,9 +62,7 @@ for name in serverportal serverguard; do
   fi
 done
 
-# ------------------
-# 状態ディレクトリ
-# ------------------
+# 📁 状態ディレクトリ
 run mkdir -p /var/lib/serverportal /var/lib/serverguard
 
 echo ""

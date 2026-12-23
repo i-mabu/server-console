@@ -1,6 +1,4 @@
-# ------------------
-# ServerGuard 定期実行タイマー例
-# ------------------
+# 🕐 ServerGuard 定期実行タイマー例
 [Unit]
 Description=Run ServerGuard every minute
 

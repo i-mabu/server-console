@@ -1,6 +1,4 @@
-# ------------------
-# 設定の読み込みと検証
-# ------------------
+# ⚙️ 設定の読み込みと検証
 """TOML 設定の読み込みと検証。fail-closed を原則とし、パスワード未設定
 のままループバック以外へバインドする設定はエラーにする。"""
 
@@ -18,9 +16,7 @@ class ConfigError(Exception):
     """設定エラー。"""
 
 
-# ------------------
-# 検証ヘルパー
-# ------------------
+# 🧪 検証ヘルパー
 _UNIT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@:\\-]*$")
 _ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _KNOWN_PORTAL_KEYS = {
@@ -80,9 +76,7 @@ def is_loopback(bind: str) -> bool:
         return False
 
 
-# ------------------
-# 設定読み込み
-# ------------------
+# ⚙️ 設定読み込み
 def load_config(path: str | Path) -> dict[str, Any]:
     p = Path(path)
     if not p.is_file():
@@ -95,13 +89,9 @@ def load_config(path: str | Path) -> dict[str, Any]:
     return validate_config(raw)
 
 
-# ------------------
-# 追加機能（ターミナル/ファイル/Docker）の検証
-# ------------------
-# ------------------
-# 3 機能とも既定無効の明示 opt-in。有効化には password_hash が
+# 🧪 追加機能（ターミナル/ファイル/Docker）の検証
+# 📌 3 機能とも既定無効の明示 opt-in。有効化には password_hash が
 # 必須（validate_config の末尾で確認する）。
-# ------------------
 def _section_table(raw: Any, name: str) -> dict[str, Any]:
     if raw is None:
         return {}
@@ -205,13 +195,9 @@ def _validate_docker(raw: Any) -> dict[str, Any]:
     return cfg
 
 
-# ------------------
-# 電源コマンドの検証
-# ------------------
-# ------------------
-# 既定無効の明示 opt-in。シャットダウンは再起動よりさらに分離し、
+# 🧪 電源コマンドの検証
+# 🚀 既定無効の明示 opt-in。シャットダウンは再起動よりさらに分離し、
 # allow_shutdown が無い限り API でも拒否する。
-# ------------------
 def _validate_power(raw: Any) -> dict[str, Any]:
     table = _section_table(raw, "power")
     cfg = {
@@ -382,9 +368,7 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
     if cfg["allow_actions"] and not cfg["services"]:
         raise ConfigError(
             "allow_actions = true には操作対象 portal.services が必要です")
-    # ------------------
-    # 追加機能はパスワード必須（fail-closed）
-    # ------------------
+    # 🔐 追加機能はパスワード必須（fail-closed）
     enabled_features = [name for name in
                         ("terminal", "files", "docker", "power")
                         if cfg[name].get("enabled")]
@@ -408,80 +392,50 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
     return cfg
 
 
-# ------------------
-# 既定設定テンプレート
-# ------------------
-EXAMPLE_CONFIG = '''# ------- ServerPortal 設定例 -----------
-# ------------------
-# このファイルをコピーして編集してください。パスワードは
+# ⚙️ 既定設定テンプレート
+EXAMPLE_CONFIG = '''# ⚙️ ServerPortal 設定例
+# 🔐 このファイルをコピーして編集してください。パスワードは
 # set-password コマンドで設定します（手で貼る場合は
 # hash-password の出力だけを書きます）。
-# ------------------
 
 [portal]
-# ------------------
-# 待ち受けアドレス（既定はループバックのみ）
-# ------------------
+# 📌 待ち受けアドレス（既定はループバックのみ）
 bind = "127.0.0.1"
 port = 8801
-# ------------------
-# パスワードハッシュ（未設定時はループバック専用）
-# ------------------
+# 🔐 パスワードハッシュ（未設定時はループバック専用）
 password_hash = ""
-# ------------------
-# ピア参照用 API トークンを読む環境変数名
-# ------------------
+# 🔐 ピア参照用 API トークンを読む環境変数名
 api_token_env = "SERVERPORTAL_API_TOKEN"
-# ------------------
-# セッション有効期間（秒）
-# ------------------
+# 📌 セッション有効期間（秒）
 session_ttl_seconds = 28800
-# ------------------
-# サービス操作（start/stop/restart）の許可。既定は無効
-# ------------------
+# 📌 サービス操作（start/stop/restart）の許可。既定は無効
 allow_actions = false
-# ------------------
-# 表示・操作対象の systemd サービス
-# ------------------
+# 🎨 表示・操作対象の systemd サービス
 services = []
-# ------------------
-# ServerGuard の状態ディレクトリ（空なら連携表示なし）
-# ------------------
+# 📁 ServerGuard の状態ディレクトリ（空なら連携表示なし）
 guard_state_dir = ""
-# ------------------
-# 履歴 DB と監査ログの置き場所
-# ------------------
+# 🗄️ 履歴 DB と監査ログの置き場所
 history_db = "./serverportal-history.sqlite3"
 audit_log = "./serverportal-audit.jsonl"
-# ------------------
-# 履歴サンプリング間隔（秒）と保持日数
-# ------------------
+# 📝 履歴サンプリング間隔（秒）と保持日数
 sample_interval_seconds = 60
 history_retention_days = 30
-# ------------------
-# HTTPS（リバースプロキシ）経由なら true 推奨
-# ------------------
+# 🌐 HTTPS（リバースプロキシ）経由なら true 推奨
 cookie_secure = false
-# ------------------
-# ピア取得タイムアウト（秒）と監査ログ上限バイト数
-# ------------------
+# 📝 ピア取得タイムアウト（秒）と監査ログ上限バイト数
 peer_timeout_seconds = 3.0
 audit_max_bytes = 5000000
 
-# ------------------
-# 追加機能（すべて既定無効の opt-in）
-# ------------------
-# ------------------
-# 有効化には password_hash が必須です。ターミナルはログインした人に
+# 📌 追加機能（すべて既定無効の opt-in）
+# 📝 有効化には password_hash が必須です。ターミナルはログインした人に
 # Portal 実行ユーザーと同等のシェルを渡します。ファイルは roots に
 # 列挙した範囲だけ、Docker 操作は start/stop/restart だけです。
 # 詳細と危険性は README / SECURITY.md を読んでから有効化してください。
-# ------------------
 [terminal]
 enabled = false
 shell = "/bin/bash"
 shell_args = ["-l"]
-# cwd = "/root"
+# 💡 cwd = "/root"
 max_sessions = 3
 idle_timeout_seconds = 900
 max_lifetime_seconds = 14400
@@ -501,13 +455,9 @@ allow_actions = false
 command = "docker"
 timeout_seconds = 15
 
-# ------------------
-# 電源コマンド（既定無効、シャットダウンはさらに分離）
-# ------------------
-# ------------------
-# 再起動・シャットダウンの予約とキャンセル。確認モーダルで
+# 🤖 電源コマンド（既定無効、シャットダウンはさらに分離）
+# 🧪 再起動・シャットダウンの予約とキャンセル。確認モーダルで
 # ホスト名の入力が必須です。サスペンド／ハイバネートはありません。
-# ------------------
 [power]
 enabled = false
 allow_shutdown = false
@@ -516,11 +466,7 @@ max_delay_minutes = 1440
 command = "shutdown"
 timeout_seconds = 15
 
-# ------------------
-# ピア Portal の書き方
-# ------------------
-# ------------------
-# 具体例は docs/config.md と config/serverportal.example.toml を
+# 📌 ピア Portal の書き方
+# ⚙️ 具体例は docs/config.md と config/serverportal.example.toml を
 # 参照してください。トークンは環境変数から読むことを推奨します。
-# ------------------
 '''

@@ -1,6 +1,4 @@
-# ------------------
-# チェック実装
-# ------------------
+# 📌 チェック実装
 """各チェック種別の実装。すべて標準ライブラリのみで、外部コマンドは
 argv 配列で実行し shell は使わない。結果は (ok, detail, value) で返す。"""
 
@@ -21,9 +19,7 @@ from typing import Any
 Result = tuple[bool, str, float | None]
 
 
-# ------------------
-# 共通ヘルパー
-# ------------------
+# 📌 共通ヘルパー
 def _run_argv(argv: list[str], timeout: float) -> tuple[int, str]:
     try:
         proc = subprocess.run(argv, capture_output=True, text=True,
@@ -59,9 +55,7 @@ def _cpu_times() -> tuple[int, int] | None:
         return None
 
 
-# ------------------
-# 個別チェック
-# ------------------
+# 📌 個別チェック
 def check_systemd(check: dict[str, Any]) -> Result:
     unit = check["unit"]
     code, out = _run_argv(
@@ -294,9 +288,7 @@ def check_command(check: dict[str, Any]) -> Result:
     return ok, f"コマンド {argv[0]} 終了コード {code}（期待値 {expect}）", float(code)
 
 
-# ------------------
-# ディスパッチ
-# ------------------
+# 📌 ディスパッチ
 _DISPATCH = {
     "systemd": check_systemd,
     "process": check_process,
