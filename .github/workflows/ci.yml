@@ -9,7 +9,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # 💡 mainへのpushは途中でキャンセルしない（PR等のみ）
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -31,5 +32,16 @@ jobs:
       - name: Compile check
         run: python -m compileall -q serverguard serverportal tests
 
+      # 🧪 テスト0件の素通りを防ぐ
       - name: Test
-        run: python -m unittest discover -s tests -v
+        run: |
+          python - <<'PY'
+          import sys, unittest
+          suite = unittest.TestLoader().discover("tests")
+          count = suite.countTestCases()
+          print(f"discovered {count} tests")
+          if count == 0:
+              sys.exit("テストが0件のため失敗にします")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          sys.exit(0 if result.wasSuccessful() else 1)
+          PY

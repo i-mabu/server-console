@@ -80,6 +80,35 @@ class FeatureConfigTest(unittest.TestCase):
         for section in ("terminal", "files", "docker"):
             self.assertFalse(cfg[section]["enabled"])
 
+    # 🔐 文字列 "false" 等の非bool値で危険機能を有効化させない
+    def test_non_bool_flags_rejected(self):
+        password = hash_password(PASSWORD, iterations=1000)
+        cases = [
+            {"terminal": {"enabled": "false"}},
+            {"terminal": {"enabled": 1}},
+            {"files": {"enabled": "false", "roots": ["/srv"]}},
+            {"files": {"enabled": True, "roots": ["/srv"],
+                       "allow_write": "false"}},
+            {"files": {"trash": "false"}},
+            {"docker": {"enabled": "false"}},
+            {"docker": {"enabled": True, "allow_actions": "false"}},
+            {"power": {"enabled": "false"}},
+            {"power": {"enabled": True, "allow_shutdown": "false"}},
+            {"portal": {"allow_actions": "false",
+                        "services": ["example.service"]}},
+            {"portal": {"cookie_secure": "false"}},
+        ]
+        for extra in cases:
+            raw = {"portal": {"bind": "127.0.0.1",
+                              "password_hash": password}}
+            for key, value in extra.items():
+                if key == "portal":
+                    raw["portal"].update(value)
+                else:
+                    raw[key] = value
+            with self.assertRaises(ConfigError, msg=str(extra)):
+                validate_config(raw)
+
     # 📌 files は roots 必須
     def test_files_require_roots(self):
         with self.assertRaises(ConfigError):

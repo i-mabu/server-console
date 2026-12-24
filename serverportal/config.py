@@ -49,6 +49,16 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+# 🔐 bool 項目の型検証（文字列 "false" 等の真値化を防ぐ）
+def _bool_field(table: dict[str, Any], key: str, default: bool,
+                label: str) -> bool:
+    value = table.get(key, default)
+    if not isinstance(value, bool):
+        raise ConfigError(
+            f"{label} は true/false（引用符なし）で書いてください")
+    return value
+
+
 def password_hash_problem(stored: str) -> str | None:
     """ハッシュ形式の問題を返す。正常なら None。"""
     try:
@@ -103,7 +113,8 @@ def _section_table(raw: Any, name: str) -> dict[str, Any]:
 def _validate_terminal(raw: Any) -> dict[str, Any]:
     table = _section_table(raw, "terminal")
     cfg = {
-        "enabled": bool(table.get("enabled", False)),
+        "enabled": _bool_field(table, "enabled", False,
+                               "terminal.enabled"),
         "shell": str(table.get("shell", "/bin/bash")),
         "shell_args": table.get("shell_args", ["-l"]),
         "cwd": str(table.get("cwd", "")),
@@ -141,12 +152,14 @@ def _validate_terminal(raw: Any) -> dict[str, Any]:
 def _validate_files(raw: Any) -> dict[str, Any]:
     table = _section_table(raw, "files")
     cfg = {
-        "enabled": bool(table.get("enabled", False)),
+        "enabled": _bool_field(table, "enabled", False,
+                               "files.enabled"),
         "roots": table.get("roots", []),
-        "allow_write": bool(table.get("allow_write", False)),
+        "allow_write": _bool_field(table, "allow_write", False,
+                                   "files.allow_write"),
         "max_upload_bytes": table.get("max_upload_bytes", 50_000_000),
         "max_edit_bytes": table.get("max_edit_bytes", 1_000_000),
-        "trash": bool(table.get("trash", True)),
+        "trash": _bool_field(table, "trash", True, "files.trash"),
     }
     if not isinstance(cfg["roots"], list) or not all(
             isinstance(x, str) and x.startswith("/") and "\x00" not in x
@@ -175,8 +188,10 @@ def _validate_files(raw: Any) -> dict[str, Any]:
 def _validate_docker(raw: Any) -> dict[str, Any]:
     table = _section_table(raw, "docker")
     cfg = {
-        "enabled": bool(table.get("enabled", False)),
-        "allow_actions": bool(table.get("allow_actions", False)),
+        "enabled": _bool_field(table, "enabled", False,
+                               "docker.enabled"),
+        "allow_actions": _bool_field(table, "allow_actions", False,
+                                     "docker.allow_actions"),
         "command": str(table.get("command", "docker")),
         "timeout_seconds": table.get("timeout_seconds", 15),
     }
@@ -201,8 +216,10 @@ def _validate_docker(raw: Any) -> dict[str, Any]:
 def _validate_power(raw: Any) -> dict[str, Any]:
     table = _section_table(raw, "power")
     cfg = {
-        "enabled": bool(table.get("enabled", False)),
-        "allow_shutdown": bool(table.get("allow_shutdown", False)),
+        "enabled": _bool_field(table, "enabled", False,
+                               "power.enabled"),
+        "allow_shutdown": _bool_field(table, "allow_shutdown", False,
+                                      "power.allow_shutdown"),
         "default_delay_minutes": table.get("default_delay_minutes", 1),
         "max_delay_minutes": table.get("max_delay_minutes", 1440),
         "command": str(table.get("command", "shutdown")),
@@ -252,7 +269,8 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         "password_hash": str(portal.get("password_hash", "")),
         "api_token_env": str(portal.get("api_token_env", "")),
         "session_ttl_seconds": portal.get("session_ttl_seconds", 28800),
-        "allow_actions": bool(portal.get("allow_actions", False)),
+        "allow_actions": _bool_field(portal, "allow_actions", False,
+                                     "portal.allow_actions"),
         "services": portal.get("services", []),
         "guard_state_dir": str(portal.get("guard_state_dir", "")),
         "history_db": str(portal.get("history_db",
@@ -261,7 +279,8 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
                                     "./serverportal-audit.jsonl")),
         "sample_interval_seconds": portal.get("sample_interval_seconds", 60),
         "history_retention_days": portal.get("history_retention_days", 30),
-        "cookie_secure": bool(portal.get("cookie_secure", False)),
+        "cookie_secure": _bool_field(portal, "cookie_secure", False,
+                                     "portal.cookie_secure"),
         "peer_timeout_seconds": portal.get("peer_timeout_seconds", 3.0),
         "audit_max_bytes": portal.get("audit_max_bytes", 5_000_000),
         "peers": raw.get("peers", []),

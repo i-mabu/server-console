@@ -1,5 +1,11 @@
 # 変更履歴
 
+## [Unreleased]
+
+- 修正: ServerPortal 設定の bool 項目（`portal.allow_actions` / `cookie_secure`、`terminal.enabled`、`files.enabled` / `allow_write` / `trash`、`docker.enabled` / `allow_actions`、`power.enabled` / `allow_shutdown`）に文字列 `"false"` 等の非 bool 値を書くと真値として扱われ、ターミナル・ファイル書込・電源コマンド等が意図せず有効化され得た問題。型が bool でなければ設定エラーにする（既定無効・パスワード必須の fail-closed は従来どおり）。回帰テストを追加。
+- CI: main への push では実行中 CI をキャンセルしないようにし、テストが 0 件のときは失敗にする（Release のテストも同様）。
+- Release: CHANGELOG に該当バージョンの節が無い場合は、本文なしで素通りせず失敗にする。
+
 ## 1.5.0
 
 - ServerPortal: サーバー電源コマンドを追加（既定無効の明示 opt-in、有効化にはパスワード必須）。ダッシュボードの「電源」セクションから再起動の予約・キャンセルができ、シャットダウンは `allow_shutdown` でさらに分離した。遅延（即時〜指定分）と理由（壁通知）指定、予約状態と残り時間の表示、異常バナーへの予約表示に対応。実行前に対象ホスト名と遅延を示す確認モーダルでホスト名のタイプ入力が必須で、ピア用 API トークンでは使えない。二重予約は拒否し、置き換えは確認付き。操作・拒否は監査ログに記録する。`doctor` に電源設定と `shutdown` コマンドの確認を追加。サスペンド／ハイバネートは VPS では復帰不能の恐れがあるため実装していない。

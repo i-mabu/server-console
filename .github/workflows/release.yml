@@ -41,8 +41,19 @@ jobs:
       - name: Compile check
         run: python -m compileall -q serverguard serverportal tests
 
+      # 🧪 テスト0件の素通りを防ぐ
       - name: Test
-        run: python -m unittest discover -s tests
+        run: |
+          python - <<'PY'
+          import sys, unittest
+          suite = unittest.TestLoader().discover("tests")
+          count = suite.countTestCases()
+          print(f"discovered {count} tests")
+          if count == 0:
+              sys.exit("テストが0件のため失敗にします")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          sys.exit(0 if result.wasSuccessful() else 1)
+          PY
 
       # 📦 タグ時点のツリーをそのまま配置用ZIPにする
       - name: Build release zip
@@ -69,7 +80,10 @@ jobs:
           match = re.search(
               rf"^## v?{re.escape(version)}\b.*?(?=^## |\Z)", text, re.M | re.S
           )
-          section = match.group(0).strip() if match else ""
+          if not match or not match.group(0).strip():
+              raise SystemExit(
+                  f"CHANGELOG.md に {version} の節がありません")
+          section = match.group(0).strip()
           header = (
               "> **本番反映済み（mabuで稼働中）。"
               "このRelease作成自体は本番変更ではありません。**\n\n"
