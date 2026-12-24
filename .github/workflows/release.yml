@@ -1,0 +1,103 @@
+# 📌 タグpushでテスト→配置用ZIP→SHA256SUMS→GitHub Releaseを作成する
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # 💡 タグと両パッケージの__version__が食い違ったら止める
+      - name: Check version matches tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os, re, pathlib
+          tag = os.environ["TAG"]
+          for pkg in ("serverportal", "serverguard"):
+              text = pathlib.Path(pkg, "__init__.py").read_text(encoding="utf-8")
+              version = re.search(r'__version__ = "([^"]+)"', text).group(1)
+              assert tag == f"v{version}", f"tag {tag} != {pkg} version {version}"
+          print(f"version ok: {tag}")
+          PY
+
+      - name: Compile check
+        run: python -m compileall -q serverguard serverportal tests
+
+      - name: Test
+        run: python -m unittest discover -s tests
+
+      # 📦 タグ時点のツリーをそのまま配置用ZIPにする
+      - name: Build release zip
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          mkdir -p dist
+          git archive --format=zip \
+            --prefix="server-console-${version}/" \
+            -o "dist/server-console-${version}.zip" HEAD
+          cd dist && sha256sum *.zip > SHA256SUMS && cat SHA256SUMS
+
+      # 📝 本文は本番反映状況・危険機能の既定値＋CHANGELOG該当節の転記
+      - name: Generate release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, re
+          tag = os.environ["TAG"]
+          version = tag.lstrip("v")
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          match = re.search(
+              rf"^## v?{re.escape(version)}\b.*?(?=^## |\Z)", text, re.M | re.S
+          )
+          section = match.group(0).strip() if match else ""
+          header = (
+              "> **本番反映済み（mabuで稼働中）。"
+              "このRelease作成自体は本番変更ではありません。**\n\n"
+              "⚠️ **危険機能の安全な既定値**: ターミナル・ファイルマネージャー・"
+              "Docker操作・電源コマンド（再起動／シャットダウン）はすべて"
+              "**既定無効の明示opt-in**です。有効化にはパスワード設定が必須で、"
+              "ログインセッション＋CSRFが必要、ピア用APIトークンでは使えません。"
+              "シャットダウンは `allow_shutdown` でさらに分離され、"
+              "実行前にホスト名のタイプ入力による確認が必須です。"
+              "既定バインドは `127.0.0.1` で、パスワード未設定のまま"
+              "ループバック以外へバインドする設定はエラーになります"
+              "（fail-closed）。全操作は監査ログに記録されます。\n\n"
+              "配置手順はREADMEの「インストール（常設運用）」と"
+              "「更新手順（ロールバック付き）」、`install.sh`、"
+              "`deploy/` のsystemd unit例、`docs/config.md` を参照してください。"
+              "添付物は配置用ZIPとSHA256SUMSです。"
+          )
+          pathlib.Path("release-notes.md").write_text(
+              header + "\n\n" + section + "\n", encoding="utf-8"
+          )
+          PY
+          cat release-notes.md
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: >-
+          gh release create "$TAG" dist/*.zip dist/SHA256SUMS
+          --title "ServerPortal / ServerGuard $TAG"
+          --notes-file release-notes.md
