@@ -57,3 +57,21 @@ Thanks for contributing to ServerPortal / ServerGuard.
   and commits are GPG-signed.
 - Never write secrets or personal information in issues or pull
   requests; mask them first.
+
+## Dependency updates
+
+- The application runs on the Python standard library only; there are no
+  third-party dependencies. CI guards this with
+  `scripts/check_dependencies.py` (adding a dependency declaration file or
+  a non-stdlib import fails), instead of running `pip-audit` over nothing.
+- The only external dependencies are GitHub Actions. Updates arrive as
+  Dependabot PRs (weekly; minor/patch grouped, major separate). Merge only
+  when CI is green, and review major updates before merging.
+- If you add a third-party dependency, add pinned direct dependencies, a
+  `requirements.lock.txt` pinning transitive ones, lockfile-exact install,
+  and a CI dependency audit (`pip-audit`) in the same change, and replace
+  the check above with a declaration/lock consistency check. Audit
+  exclusions are allowed one at a time, only when no fixed version exists,
+  with the reason and confirmation date recorded.
+- To roll back, revert the update commit. If a declaration and lockfile
+  exist, revert them together, never only one.

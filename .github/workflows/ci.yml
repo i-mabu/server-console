@@ -29,6 +29,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # 💡 第三者依存なしの前提が崩れたら止める（監査の空回り防止）
+      - name: Check no third-party dependencies
+        run: python scripts/check_dependencies.py
+
       - name: Compile check
         run: python -m compileall -q serverguard serverportal tests
 

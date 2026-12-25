@@ -1,5 +1,7 @@
+# 📌 依存更新はPRで提案し、CIが通ったものだけ取り込む
 version: 2
 updates:
+  # 💡 第三者依存は無いため対象はActionsのみ
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -7,6 +9,11 @@ updates:
       day: monday
       time: "09:00"
       timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
     groups:
-      actions:
-        patterns: ["*"]
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
