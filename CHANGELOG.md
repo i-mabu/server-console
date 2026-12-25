@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- バージョン管理を全リポジトリ共通の形へ統一した（SemVer、GPG署名タグ `vX.Y.Z`、CHANGELOGの `[Unreleased]` 運用、タグ起点のReleaseワークフローでのタグ・版表記一致検証）。
+
 - Documentation: added English and Japanese READMEs (README.md / README.ja.md) and bilingual CONTRIBUTING / SECURITY docs.
 
 - 修正: ServerPortal 設定の bool 項目（`portal.allow_actions` / `cookie_secure`、`terminal.enabled`、`files.enabled` / `allow_write` / `trash`、`docker.enabled` / `allow_actions`、`power.enabled` / `allow_shutdown`）に文字列 `"false"` 等の非 bool 値を書くと真値として扱われ、ターミナル・ファイル書込・電源コマンド等が意図せず有効化され得た問題。型が bool でなければ設定エラーにする（既定無効・パスワード必須の fail-closed は従来どおり）。回帰テストを追加。
