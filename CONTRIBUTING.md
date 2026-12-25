@@ -1,17 +1,25 @@
 # Contributing
 
-ServerPortal / ServerGuard への貢献ありがとうございます。
+[English](CONTRIBUTING.md) | [日本語](CONTRIBUTING.ja.md)
 
-## 開発
+Thanks for contributing to ServerPortal / ServerGuard.
 
-- 依存は Python 3.11 以上の標準ライブラリのみです。pip での追加インストールは不要です。
-- テスト: `python -m unittest discover -s tests -v`
-- コメント見出しは絵文字付き1行形式（例: `# 📌 ○○`）に統一し、本文は基本的に日本語で書きます。
-- コミットメッセージは英語の Conventional Commits 形式を推奨します。
+## Development
 
-## ルール
+- Dependencies are Python 3.11+ standard library only. No pip installs needed.
+- Tests: `python -m unittest discover -s tests -v`
+- Comment headings use the one-line emoji format (for example
+  `# 📌 ○○`), and comment bodies are basically written in Japanese.
+- English Conventional Commits are recommended for commit messages.
 
-- 挙動・コマンド・設定キー・環境変数名を変える場合は、理由と移行方法を PR に明記してください。
-- 危険な機能は既定無効の明示 opt-in のままにしてください（安全な既定値）。
-- 実ホスト名・実 IP・tailnet 名・パスワード・トークン・Webhook URL を含めないでください。例示は `host-a` / `example.com` 等のプレースホルダに留めてください。
-- 脆弱性は公開 Issue ではなく [SECURITY.md](SECURITY.md) の経路で報告してください。
+## Rules
+
+- If you change behavior, commands, config keys, or environment variable
+  names, state the reason and migration path in the PR.
+- Keep dangerous features disabled by default with explicit opt-in
+  (safe defaults).
+- Never include real hostnames, real IPs, tailnet names, passwords,
+  tokens, or webhook URLs. Use placeholders such as `host-a` /
+  `example.com` for examples.
+- Report vulnerabilities via the route in [SECURITY.md](SECURITY.md),
+  not a public issue.

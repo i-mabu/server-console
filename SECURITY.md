@@ -1,49 +1,51 @@
-# セキュリティ
+# Security
 
-## 設計方針
+[English](SECURITY.md) | [日本語](SECURITY.ja.md)
 
-- **安全な既定値**: ServerPortal はループバック（127.0.0.1）バインド、サービス操作は無効、ServerGuard の対処は無効が既定です。危険な機能はすべて明示的な opt-in が必要です。
-- **fail-closed**: パスワード未設定のままループバック以外へバインドする設定、パスワード未設定での操作有効化は、起動前にエラーになります。
-- **最小権限**: 操作対象は設定済みサービスのみ、対処対象は設定済み unit / プロセス名 / ファイル / argv のみです。自己アップデートは実装していません。
-- **追加機能は opt-in**: ターミナル・ファイルマネージャー・Docker・電源コマンドは既定無効で、有効化にはパスワード設定が必須です（パスワード無しでの有効化は起動前エラー）。ピア用 API トークンでは使えず、ログインセッション＋CSRF が必要です。全操作を監査ログに記録します（ターミナルの入力内容は記録しません）。
-- **shell 不使用**: 外部コマンドはすべて argv 配列で実行します（ターミナル機能は設定済みシェル自体を pty で起動します）。
-- **秘密値の非出力**: Webhook URL とトークンは状態ファイル・ログ・エラー・API 応答に出力されません。パスワードは PBKDF2 ハッシュのみ保存します。サーバー概要には主要 IF の IP アドレスを含みますが、MAC アドレスは含めず、認証済み（セッション or ピア用トークン）の場合のみ返します。
-- **外部送信なし**: 接続先は設定済み Webhook と設定済みピア URL のみです。テレメトリや外部 API 呼び出しはありません。リダイレクトは追跡しないため、トークンや Webhook 送信が別ホストへ転送されることはありません。
+## Design policy
 
-## 認証まわり
+- **Safe defaults**: ServerPortal binds to loopback (127.0.0.1), service operations are disabled, and ServerGuard actions are disabled by default. Every dangerous feature requires explicit opt-in.
+- **Fail-closed**: Binding beyond loopback without a password, or enabling operations without a password, is an error before startup.
+- **Least privilege**: Operation targets are configured services only; action targets are configured units / process names / files / argv only. Self-update is not implemented.
+- **Extra features are opt-in**: Terminal, file manager, Docker, and power commands are disabled by default, and enabling them requires a password (enabling without one is a startup error). The peer API token cannot use them; a login session + CSRF is required. Every operation is audit-logged (terminal input contents are not recorded).
+- **No shell**: External commands always run as argv arrays (the terminal feature starts the configured shell itself under a pty).
+- **Secrets are never output**: Webhook URLs and tokens never appear in state files, logs, errors, or API responses. Only a PBKDF2 hash of the password is stored. The server overview includes main interface IP addresses but not MAC addresses, and is returned only to authenticated callers (session or peer token).
+- **No external sending**: Destinations are only configured webhooks and configured peer URLs. No telemetry or external API calls. Redirects are not followed, so tokens and webhook posts are never forwarded to another host.
 
-- パスワードハッシュ: PBKDF2-HMAC-SHA256、600,000 回反復、ランダムソルト。
-- セッション: ランダムトークン、HttpOnly / SameSite=Lax Cookie、サーバー側で失効管理（再起動で全失効）。
-- CSRF: 状態変更 POST（操作・ログアウト）に CSRF トークン必須。
-- ログイン試行制限: IP ごとに 5 分間 5 回失敗で一時ブロック。
-- API トークン: 環境変数から読み、定数時間比較。ピア参照専用で、操作 API には使えません（操作はセッション＋CSRF 必須）。
-- セキュリティヘッダー: CSP（frame-ancestors 含む）、X-Content-Type-Options、X-Frame-Options、Referrer-Policy、Permissions-Policy、Cache-Control: no-store。HTTPS 経由では `cookie_secure = true` で Cookie に Secure 属性を付けてください。
-- 設定検証: 不正な `password_hash` 形式、ユニット名へのオプション注入、ピア URL への認証情報埋め込みは起動前にエラーになります。未知キーはタイプミス警告として表示されます。
+## Authentication
 
-## 追加機能の危険性
+- Password hash: PBKDF2-HMAC-SHA256, 600,000 iterations, random salt.
+- Sessions: random tokens, HttpOnly / SameSite=Lax cookies, server-side expiry (all invalidated on restart).
+- CSRF: CSRF token required for state-changing POSTs (operations, logout).
+- Login attempt limiting: temporary block after 5 failures in 5 minutes per IP.
+- API token: read from an environment variable, constant-time comparison. Peer reference only; cannot use operation APIs (operations require session + CSRF).
+- Security headers: CSP (including frame-ancestors), X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, Cache-Control: no-store. Behind HTTPS, set `cookie_secure = true` to add the Secure attribute to cookies.
+- Config validation: invalid `password_hash` formats, option injection into unit names, and credentials embedded in peer URLs error before startup. Unknown keys are shown as typo warnings.
 
-- **ターミナル** (`[terminal] enabled = true`): ログインした人に Portal 実行ユーザーと同等のシェルを渡します。root 実行なら root シェルです。パスワードが漏れればサーバー全体を掌握されます。信頼できるネットワーク（VPN / SSH トンネル / プライベートネットワーク）内でのみ有効化し、不要なら無効のままにしてください。セッションはログインセッションに紐付き、アイドル／最大寿命で自動終了します。Portal の API トークン等の秘密値はシェル環境へ継承させません。
-- **ファイルマネージャー** (`[files] enabled = true`): `roots` に列挙した範囲だけが見えます（パス走査・symlink 経由の脱出は拒否）。ただし roots 内の秘密ファイル（鍵・設定・env 等）はログインした人に読まれます。`/` やホーム全体を安易に roots に入れないでください。書込は `allow_write` で分離し、削除は既定でゴミ箱移動です。
-- **Docker** (`[docker] enabled = true`): コンテナ・イメージ・ログが見えます（inspect の env / labels は返しません）。`allow_actions` で start/stop/restart が可能になります。イメージ削除・prune・pull・exec・run は実装していません。Docker デーモンへのアクセス権自体が強い権限である点にも注意してください。
-- **電源コマンド** (`[power] enabled = true`): ログインした人がサーバー全体の再起動（`allow_shutdown = true` ならシャットダウンも）を予約できます。パスワードが漏れれば全サービス停止に直結します。実行前に対象ホスト名と遅延を示す確認モーダルでホスト名のタイプ入力が必須で、予約・キャンセル・拒否は監査ログに残ります。シャットダウンは再起動よりさらに分離してあり、既定では許可されません。VPS ではシャットダウン後に手元から起動できない場合があるため、まず再起動のみの有効化を推奨します。サスペンド／ハイバネートは復帰不能の恐れがあるため実装していません。
+## Risks of the extra features
 
-## 推奨構成
+- **Terminal** (`[terminal] enabled = true`): Gives logged-in users a shell equivalent to the Portal user; root execution means a root shell. A leaked password means full server compromise. Enable only inside a trusted network (VPN / SSH tunnel / private network), and leave it disabled if unneeded. Sessions are tied to the login session and end automatically on idle / max lifetime. Portal secrets such as the API token are not inherited into the shell environment.
+- **File manager** (`[files] enabled = true`): Only the ranges listed in `roots` are visible (path traversal and symlink escapes are rejected). However, secret files inside roots (keys, configs, env files) can be read by logged-in users. Do not casually put `/` or an entire home directory in roots. Writes are separated by `allow_write`; deletes go to the trash by default.
+- **Docker** (`[docker] enabled = true`): Containers, images, and logs become visible (inspect env / labels are not returned). `allow_actions` enables start/stop/restart. Image deletion, prune, pull, exec, and run are not implemented. Note that access to the Docker daemon is itself a strong privilege.
+- **Power commands** (`[power] enabled = true`): Logged-in users can schedule a full server reboot (and shutdown if `allow_shutdown = true`). A leaked password leads directly to stopping all services. Before execution, a confirmation modal showing the target hostname and delay requires typing the hostname; schedules, cancels, and rejections are audit-logged. Shutdown is separated even further from reboot and is not allowed by default. On a VPS you may be unable to power back on after shutdown, so enabling reboot-only first is recommended. Suspend / hibernate are not implemented because the machine might never come back.
 
-1. **最も安全**: Portal はループバックのまま、SSH トンネルで接続する。
-2. **外部公開する場合**: リバースプロキシ（nginx / Caddy 等）で TLS を終端し、Portal 自体はループバックに置く。パスワード必須、可能ならプロキシ側でもアクセス制限を掛ける。
-3. ピア集約の URL はプライベートネットワーク内か HTTPS にする。平文 HTTP でインターネット越しにトークンを送らない。
-4. 環境変数ファイル（Webhook URL、トークン）は権限 600、所有者は実行ユーザーにする。
-5. systemd unit 例の `NoNewPrivileges` / `ProtectSystem` 等のサンドボックス設定を維持する。サービス操作を有効化する場合は、実行ユーザーに必要な権限だけを与える（root 実行が最も簡単だが、権限は最小化を検討する）。
-6. 監査ログ（`audit_log`）を定期的に確認する。ログイン成功・失敗、操作、操作拒否が記録されます。
+## Recommended configurations
 
-## 既知の制限
+1. **Safest**: Keep Portal on loopback and connect via SSH tunnel.
+2. **External exposure**: Terminate TLS at a reverse proxy (nginx / Caddy, etc.) and keep Portal itself on loopback. Password required; add proxy-side access restrictions if possible.
+3. Peer aggregation URLs should be inside a private network or HTTPS. Never send tokens over plain HTTP across the internet.
+4. Environment files (webhook URLs, tokens) should be mode 600 and owned by the executing user.
+5. Keep the sandbox settings (`NoNewPrivileges`, `ProtectSystem`, etc.) in the example systemd units. When enabling service operations, give the executing user only the permissions needed (root is simplest, but consider minimizing privileges).
+6. Review the audit log (`audit_log`) regularly. Login successes, failures, operations, and operation rejections are recorded.
 
-- 単一パスワード方式のため、複数人で使う場合はパスワード共有になります。利用者を分ける必要がある場合はリバースプロキシ側の認証を併用してください。
-- Portal 自体は TLS を終端しません（標準ライブラリのみで証明書管理を持たないため）。TLS はリバースプロキシに任せてください。
-- セッションはメモリ保持のため、再起動で全員ログアウトします。
+## Known limitations
 
-## 脆弱性の報告
+- Single-password scheme: multiple users means sharing the password. If users need separation, combine with reverse-proxy authentication.
+- Portal itself does not terminate TLS (standard library only, no certificate management). Leave TLS to the reverse proxy.
+- Sessions are kept in memory, so everyone is logged out on restart.
 
-脆弱性を見つけた場合は、公開 Issue ではなく GitHub の Security Advisories（Private vulnerability reporting）から報告してください。再現手順・影響範囲・対象バージョンを含め、修正が公開されるまでは詳細を公開しないようご協力をお願いします。あわせて、自分の環境で影響範囲を確認し、設定で無効化できる機能（操作・対処・外部バインド）から止めてください。
+## Reporting a vulnerability
 
-サポート対象は最新リリースのみです（[CHANGELOG.md](CHANGELOG.md) 参照）。
+If you find a vulnerability, please report it via GitHub's Security Advisories (Private vulnerability reporting) instead of a public issue. Include reproduction steps, impact, and the affected version, and please do not disclose details until a fix is published. Also check the impact in your own environment and disable what you can via config (operations, actions, external bind) first.
+
+Only the latest release is supported (see [CHANGELOG.md](CHANGELOG.md)).
