@@ -97,6 +97,7 @@ def _cmd_check_config(args: argparse.Namespace) -> int:
         print(f"警告: {warning}")
     print(f"設定は正常です: チェック {len(cfg['checks'])} 件、"
           f"通知 {len(cfg['notifications'])} 件、"
+          f"メンテナンス時間帯 {len(cfg.get('maintenance', []))} 件、"
           f"状態ディレクトリ {cfg['state_dir']}")
     return 0
 
@@ -164,9 +165,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
         mode = "（dry-run）" if args.dry_run else ""
         for result in report["results"]:
             mark = "OK  " if result["ok"] else "FAIL"
+            maint = ""
+            if result.get("maintenance"):
+                reason = result.get("maintenance_reason") or "理由未記入"
+                maint = f"、メンテナンス抑制中: {reason}"
             print(f"[{mark}] {result['name']}: {result['detail']}"
                   f"（状態 {result['status']}、"
-                  f"連続失敗 {result['consecutive_failures']} 回）")
+                  f"連続失敗 {result['consecutive_failures']} 回{maint}）")
         for event in report["events"]:
             print(f"イベント: {event['event']} {event['check']}"
                   f" - {event['detail']}{mode}")
@@ -189,9 +194,13 @@ def _cmd_status(args: argparse.Namespace) -> int:
     print(f"最終更新: {state.get('updated_at')}")
     for name in sorted(checks):
         entry = checks[name]
+        maint = ""
+        if entry.get("maintenance"):
+            reason = entry.get("maintenance_reason") or "理由未記入"
+            maint = f" / メンテナンス抑制中: {reason}"
         print(f"- {name}: 状態 {entry.get('status')} / "
               f"{entry.get('detail', '')} / "
-              f"連続失敗 {entry.get('consecutive_failures', 0)} 回")
+              f"連続失敗 {entry.get('consecutive_failures', 0)} 回{maint}")
     return 0
 
 

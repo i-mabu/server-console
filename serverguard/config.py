@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ _KNOWN_ACTION_KEYS = {"type", "unit", "name", "path", "argv",
                       "enabled", "max_actions", "timeout_seconds"}
 _KNOWN_NOTIFY_KEYS = {"type", "url", "url_env", "events",
                       "timeout_seconds"}
+_KNOWN_MAINTENANCE_KEYS = {"start", "end", "checks", "reason"}
 
 
 class ConfigError(Exception):
@@ -76,9 +78,10 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         "events_keep": guard.get("events_keep", 3),
         "checks": raw.get("checks", []),
         "notifications": raw.get("notifications", []),
+        "maintenance": raw.get("maintenance", []),
         "warnings": [],
     }
-    for key in sorted(set(raw) - {"guard", "checks", "notifications"}):
+    for key in sorted(set(raw) - {"guard", "checks", "notifications", "maintenance"}):
         cfg["warnings"].append(
             f"未知のトップレベルキーです: {key}（タイプミス確認）")
     for key in sorted(set(guard) - _KNOWN_GUARD_KEYS):
@@ -103,6 +106,8 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
              "[[checks]] を 1 件以上定義してください")
     _require(isinstance(cfg["notifications"], list),
              "[[notifications]] は配列テーブルにしてください")
+    _require(isinstance(cfg["maintenance"], list),
+             "[[maintenance]] は配列テーブルにしてください")
 
     names: set[str] = set()
     for i, check in enumerate(cfg["checks"]):
@@ -112,7 +117,62 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         names.add(check["name"])
     for i, note in enumerate(cfg["notifications"]):
         _validate_notification(i, note, cfg["warnings"])
+    cfg["maintenance"] = [
+        _validate_maintenance(i, window, names, cfg["warnings"])
+        for i, window in enumerate(cfg["maintenance"])]
     return cfg
+
+
+# 🛠️ 計画メンテナンス時間帯の検証と正規化
+def _parse_maintenance_time(value: Any, where: str) -> datetime:
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str) and value:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise ConfigError(
+                f"{where} は ISO 8601 日時"
+                "（例 2026-12-26T02:00:00+09:00）にしてください") from None
+    else:
+        raise ConfigError(
+            f"{where} は ISO 8601 日時"
+            "（例 2026-12-26T02:00:00+09:00）にしてください")
+    # 💡 タイムゾーンなしはサーバーのローカル時刻として扱う
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.now().astimezone().tzinfo)
+    return parsed.astimezone(timezone.utc)
+
+
+def _validate_maintenance(index: int, window: Any, check_names: set[str],
+                          warnings: list[str]) -> dict[str, Any]:
+    where = f"maintenance[{index}]"
+    _require(isinstance(window, dict),
+             f"{where} はテーブルである必要があります")
+    for key in sorted(set(window) - _KNOWN_MAINTENANCE_KEYS):
+        warnings.append(
+            f"未知の {where} キーです: {key}（タイプミス確認）")
+    start = _parse_maintenance_time(window.get("start"), f"{where}.start")
+    end = _parse_maintenance_time(window.get("end"), f"{where}.end")
+    _require(end > start, f"{where}.end は start より後にしてください")
+    checks = window.get("checks", [])
+    _require(isinstance(checks, list)
+             and all(isinstance(c, str) and c for c in checks),
+             f"{where}.checks はチェック名の配列にしてください")
+    unknown = [c for c in checks if c not in check_names]
+    _require(not unknown,
+             f"{where}.checks に未知のチェックがあります: {unknown}")
+    reason = window.get("reason", "")
+    _require(isinstance(reason, str) and len(reason) <= 200,
+             f"{where}.reason は 200 文字以内の文字列にしてください")
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "start_epoch": start.timestamp(),
+        "end_epoch": end.timestamp(),
+        "checks": list(checks),
+        "reason": reason,
+    }
 
 
 def _validate_check(index: int, check: Any,

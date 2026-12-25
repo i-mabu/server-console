@@ -127,3 +127,11 @@ timeout_seconds = 10
 
 # ⚙️ 通知: Slack の例は docs/config.md を参照
 # 通知: generic JSON の例は docs/config.md を参照
+
+# 🛠️ 計画メンテナンス時間帯（任意。時間帯内は記録を続け、通知と
+# 自動対処だけを抑制。checks 省略時は全チェック対象）
+# [[maintenance]]
+# start = "2026-12-26T02:00:00+09:00"
+# end = "2026-12-26T04:00:00+09:00"
+# checks = ["example-service"]
+# reason = "定期アップデート"

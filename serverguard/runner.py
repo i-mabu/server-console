@@ -49,6 +49,8 @@ def _run_once_locked(cfg: dict[str, Any],
             "event": "state_recovered", "check": "-",
             "detail": "破損した状態ファイルを退避して初期化しました"})
     now = time.time()
+    active_windows = [w for w in cfg.get("maintenance", [])
+                      if w["start_epoch"] <= now < w["end_epoch"]]
 
     for check in cfg["checks"]:
         name = check["name"]
@@ -59,6 +61,10 @@ def _run_once_locked(cfg: dict[str, Any],
                                   cfg["failure_threshold"]))
         cooldown = float(check.get("cooldown_seconds",
                                    cfg["cooldown_seconds"]))
+        # 🛠️ 計画メンテナンス中は記録を続け、通知と自動対処だけ抑制
+        window = next((w for w in active_windows
+                       if not w["checks"] or name in w["checks"]), None)
+        suppressed = window is not None
         entry: dict[str, Any] = {
             "name": name,
             "type": check["type"],
@@ -72,14 +78,20 @@ def _run_once_locked(cfg: dict[str, Any],
             "last_action_at": _safe_float(before.get("last_action_at")),
             "last_notified_at": _safe_float(before.get("last_notified_at")),
             "since": before.get("since"),
+            "maintenance": suppressed,
+            "maintenance_reason": window["reason"] if window else "",
         }
         if ok:
             was_down = before.get("status") == "down"
             entry["action_count"] = 0
             entry["since"] = None
             if was_down:
-                events.append({"event": "recovery", "check": name,
-                               "detail": detail})
+                event = {"event": "recovery", "check": name,
+                         "detail": detail}
+                if suppressed:
+                    event["suppressed"] = True
+                    event["maintenance_reason"] = window["reason"]
+                events.append(event)
         else:
             failures = max(
                 0, _safe_int(before.get("consecutive_failures", 0))) + 1
@@ -92,18 +104,28 @@ def _run_once_locked(cfg: dict[str, Any],
                 last_notified = _safe_float(before.get("last_notified_at"))
                 notify_due = newly_down or last_notified is None or \
                     (now - last_notified) >= cooldown
-                if notify_due:
-                    events.append({"event": "failure", "check": name,
-                                   "detail": detail})
-                    entry["last_notified_at"] = now
-                _maybe_act(check, entry, before, now, cooldown,
-                           dry_run, events)
+                if suppressed:
+                    # 💡 抑制中の障害確定は履歴にだけ残し、通知済みに
+                    # しないことで時間帯終了後の再通知を可能にする
+                    if newly_down:
+                        events.append({
+                            "event": "failure", "check": name,
+                            "detail": detail, "suppressed": True,
+                            "maintenance_reason": window["reason"]})
+                else:
+                    if notify_due:
+                        events.append({"event": "failure", "check": name,
+                                       "detail": detail})
+                        entry["last_notified_at"] = now
+                    _maybe_act(check, entry, before, now, cooldown,
+                               dry_run, events)
             else:
                 entry["status"] = "failing"
         current[name] = entry
         results.append({k: entry[k] for k in
                         ("name", "type", "ok", "detail", "value",
-                         "status", "consecutive_failures")})
+                         "status", "consecutive_failures", "maintenance",
+                         "maintenance_reason")})
 
     notifications: list[str] = []
     if not dry_run:
@@ -112,8 +134,9 @@ def _run_once_locked(cfg: dict[str, Any],
                 state_dir, event,
                 max_bytes=int(cfg.get("events_max_bytes", 5_000_000)),
                 keep=int(cfg.get("events_keep", 3)))
-            notifications.extend(
-                notify_mod.send_notifications(cfg["notifications"], event))
+            if not event.get("suppressed"):
+                notifications.extend(notify_mod.send_notifications(
+                    cfg["notifications"], event))
         state["checks"] = current
         state_mod.save_state(state_dir, state)
     else:
@@ -129,6 +152,9 @@ def _run_once_locked(cfg: dict[str, Any],
         "results": results,
         "events": events,
         "notifications": notifications,
+        "maintenance": [
+            {k: w[k] for k in ("start", "end", "checks", "reason")}
+            for w in active_windows],
     }
 
 
