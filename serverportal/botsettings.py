@@ -632,12 +632,17 @@ def _verify_unit(unit: str, store_path: str,
             break
         time.sleep(1)
     errors = []
+    sync_ok = False
     code, out = _run(["journalctl", f"--unit={unit}", "-n", "80",
                       "--no-pager", "--output=short-iso",
                       "--since", "-2 min"], timeout=15)
     for line in out.splitlines():
         if re.search(r"\b(ERROR|Traceback|CRITICAL)\b", line):
             errors.append(line[-200:])
+        # 💡 コマンド同期・起動完了ログも反映確認の根拠にする
+        # （heartbeat は間隔が長く、短時間では増えないことがある）
+        if "コマンドを同期しました" in line or "が起動しました" in line:
+            sync_ok = True
     heartbeat_after = None
     if store_path and heartbeat_before is not None:
         wait_until = time.time() + 25
@@ -654,7 +659,9 @@ def _verify_unit(unit: str, store_path: str,
             "heartbeat_before": heartbeat_before,
             "heartbeat_after": heartbeat_after,
             "heartbeat_ok": heartbeat_ok,
-            "ok": active and not errors and heartbeat_ok}
+            "sync_ok": sync_ok,
+            "ok": active and not errors
+            and (heartbeat_ok or sync_ok)}
 
 
 def apply_unit_settings(unit: str,
