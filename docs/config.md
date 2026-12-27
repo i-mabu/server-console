@@ -167,7 +167,7 @@ generic 形式のペイロードは `{"source":"serverguard","title":"...","even
 
 ### [docker]（opt-in、既定無効）
 
-有効化には `password_hash` 必須。操作は start / stop / restart のみ（削除・prune・pull・exec・run は対象外）。
+有効化には `password_hash` 必須。操作は start / stop / restart のみ（削除・prune・pull・exec・run は対象外）で、再認証が必要です。接続先はローカルソケットに固定し、`DOCKER_HOST` 等の環境変数は無視します。Dockerソケットへアクセスできるユーザーは実質root相当のため、Portal実行ユーザーの権限に注意してください。
 
 | キー | 既定値 | 説明 |
 |---|---|---|

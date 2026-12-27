@@ -297,17 +297,20 @@ max_delay_minutes = 1440
 ```
 
 - **Terminal**: pty sessions (colors, cursor, resize, control characters
-  such as Ctrl-C, mobile input field). Tied to the login session, ends
+  such as Ctrl-C, mobile input field, session list and reconnect,
+  remaining-time display). Tied to the login session, ends
   automatically on idle / max lifetime, and leaves no child processes
   when Portal exits. ⚠️ This gives logged-in users a shell equivalent
   to the Portal user. If Portal runs as root, it is a root shell. Enable
   only inside a trusted network.
-- **File manager**: list, download, view/edit text, upload, mkdir,
-  rename, delete (trash-based). Cannot escape `roots` via path traversal
+- **File manager**: list, recursive search, image preview, download,
+  view/edit text, tail view, multi-file upload, mkdir, rename, copy,
+  delete (trash-based; permanent delete requires re-authentication). Cannot escape `roots` via path traversal
   or symlinks. Writes are separated by `allow_write`.
-- **Containers (Docker)**: container list / details / logs / stats,
+- **Containers (Docker)**: status, container list (uptime/health),
+  details / logs / stats,
   image / volume / network lists. Operations are start / stop / restart
-  only when `allow_actions` is set; image deletion, prune, pull, exec,
+  only when `allow_actions` is set (re-authentication required); image deletion, prune, pull, exec,
   and run are not implemented. When Docker is absent or the daemon is
   stopped, the reason is shown. Also checkable via `doctor`.
 - **Power commands**: From the dashboard's "Power" section, schedule and

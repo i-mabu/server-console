@@ -58,7 +58,7 @@ class FileManagerTestBase(unittest.TestCase):
 
 # 🧭 ルート情報と一覧
 class RootsAndListTest(FileManagerTestBase):
-    def test_roots_info_hides_real_path_and_dedupes_names(self):
+    def test_roots_info_shows_real_path_and_dedupes_names(self):
         other = Path(self._tmp.name) / "elsewhere" / "root"
         other.mkdir(parents=True)
         third = Path(self._tmp.name) / "third" / "root"
@@ -69,7 +69,7 @@ class RootsAndListTest(FileManagerTestBase):
         self.assertEqual([r["id"] for r in info], [0, 1, 2])
         self.assertEqual([r["name"] for r in info],
                          ["root", "root (2)", "root (3)"])
-        self.assertNotIn(str(self.root), str(info))
+        self.assertEqual(info[0]["path"], str(self.root.resolve()))
 
     def test_disabled_rejects_everything(self):
         fm = self.make_manager(enabled=False)

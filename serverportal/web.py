@@ -146,6 +146,10 @@ background:var(--surface);box-shadow:var(--shadow);font-size:.93rem}
 .banner::before{flex:none;width:1.45rem;height:1.45rem;border-radius:50%;
 display:grid;place-items:center;font-size:.85rem;font-weight:800;
 background:var(--surface-3);color:var(--muted);content:"i"}
+.banner.compact{padding:.35rem .7rem;font-size:.82rem;
+white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.banner .banner-close{margin-left:auto;flex:none}
+button.danger{color:var(--ng);border-color:var(--ng)}
 .banner.ok{background:var(--ok-soft);border-color:transparent;
 color:var(--ok);font-weight:600}
 .banner.ok::before{content:"✓";background:var(--ok);color:#fff}
@@ -392,6 +396,12 @@ white-space:pre;outline:none;box-shadow:inset 0 2px 14px rgba(0,0,0,.45)}
 .term:focus{box-shadow:inset 0 2px 14px rgba(0,0,0,.45),
 0 0 0 3px var(--accent-soft);border-color:var(--accent)}
 .term-input{margin-top:.7rem}
+.term-keys{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.drop-zone{border:1.5px dashed var(--border);border-radius:10px;
+padding:.7rem;margin:.5rem 0;color:var(--muted)}
+.drop-zone.over{border-color:var(--accent);color:var(--text)}
+.file-preview img{max-width:100%;max-height:70vh;border-radius:8px}
+.editor-meta{color:var(--muted);font-size:.82rem}
 .term-input input{flex:1;min-width:0;font-family:var(--mono)}
 /*
  * 📁 ファイル・Docker 表
@@ -443,7 +453,7 @@ thead th,tbody td{padding:.5rem .55rem}}
 <span class="updated" id="updated" role="status" aria-live="polite"></span>
 <button class="sub" id="theme-toggle" type="button" aria-label="テーマ切替">テーマ: 自動</button>
 <button class="sub" id="pause" type="button" aria-pressed="false">自動更新を停止</button>
-<button class="sub" id="refresh" type="button">更新</button>
+<button class="sub" id="refresh" type="button">全体を更新</button>
 <button class="sub" id="logout" type="button">ログアウト</button>
 </div>
 </header>
@@ -462,10 +472,6 @@ thead th,tbody td{padding:.5rem .55rem}}
 <section class="card" aria-label="サーバー概要">
 <div class="section-head"><h2>サーバー概要</h2><span class="row"><span class="section-note" id="overview-note">ホストの素性と状態集計</span><button class="sub" id="ip-mask-toggle" type="button" aria-pressed="true">公開IPを表示</button></span></div>
 <div id="overview"><p class="loading">読み込み中…</p></div>
-</section>
-<section class="card power" aria-label="電源コマンド">
-<div class="section-head"><h2>電源</h2><span class="section-note">危険操作（opt-in）</span></div>
-<div id="power-body"><p class="loading">読み込み中…</p></div>
 </section>
 <section class="grid" id="metrics" aria-label="主要指標"></section>
 <section class="card">
@@ -505,10 +511,16 @@ thead th,tbody td{padding:.5rem .55rem}}
 <div class="section-head"><h2>監査ログ</h2><span class="section-note">直近の操作・認証イベント（新しい順）</span></div>
 <div id="audit"><p class="loading">読み込み中…</p></div>
 </section>
+<section class="card power" aria-label="電源コマンド">
+<details>
+<summary><strong>電源</strong> <span class="section-note">危険操作（設定で明示的に有効化したときだけ使える opt-in 機能）</span></summary>
+<div id="power-body"><p class="loading">読み込み中…</p></div>
+</details>
+</section>
 </div>
 <div class="panel" id="panel-terminal" hidden>
 <section class="card">
-<div class="section-head"><h2>ターミナル</h2><span class="section-note">opt-in 機能</span></div>
+<div class="section-head"><h2>ターミナル</h2><span class="section-note">設定で明示的に有効化したときだけ使える機能</span></div>
 <div id="terminal-body"><p class="loading">読み込み中…</p></div>
 </section>
 </div>
@@ -520,7 +532,7 @@ thead th,tbody td{padding:.5rem .55rem}}
 </div>
 <div class="panel" id="panel-docker" hidden>
 <section class="card">
-<div class="section-head"><h2>コンテナ（Docker）</h2><span class="section-note">閲覧と opt-in 操作</span></div>
+<div class="section-head"><h2>コンテナ（Docker）</h2><span class="section-note">閲覧と、設定で有効化したときだけの操作</span></div>
 <div id="docker-body"><p class="loading">読み込み中…</p></div>
 </section>
 </div>
@@ -1133,7 +1145,8 @@ function renderHistory(history) {
       (stats.swap_delta > 0 ? "+" : "") + pct(stats.swap_delta);
   }
   if (stats.memory_warn) {
-    html += ' <span class="warn">メモリ80%警告</span>';
+    html += ' <span class="warn">' + esc(label) +
+      '最大が80%超</span>';
   }
   if (stats.swap_rising) {
     html += ' <span class="warn">swap増加傾向</span>';
@@ -1178,10 +1191,15 @@ function renderServices(data) {
       html += '<button class="sub" data-log="' + esc(s.unit) +
         '" type="button">ログ</button>';
       if (allowActions) {
+        const active = s.active_state === "active";
         ["start", "stop", "restart"].forEach(function (action) {
+          const disabled = intentional ||
+            (action === "start" && active) ||
+            (action !== "start" && !active);
           html += '<button data-unit="' + esc(s.unit) + '" data-action="' +
             action + '" type="button"' +
-            (action === "stop" ? ' class="danger"' : "") + ">" +
+            (action === "stop" ? ' class="danger sub"' : ' class="sub"') +
+            (disabled ? " disabled" : "") + ">" +
             action + "</button>";
         });
       }
@@ -1267,18 +1285,32 @@ function renderGuard(guard) {
     (guard.stale ? "（古い可能性があります。Guard の timer を確認）" : "") +
     "</p>";
   const names = Object.keys(guard.checks || {}).sort();
-  if (names.length) {
-    html += '<div class="scroll"><table><thead><tr><th scope=col>チェック</th>' +
+  const okNames = names.filter(function (name) {
+    return guard.checks[name].status === "ok";
+  });
+  const ngNames = names.filter(function (name) {
+    return guard.checks[name].status !== "ok";
+  });
+  const guardTable = function (list) {
+    let table = '<div class="scroll"><table><thead><tr><th scope=col>チェック</th>' +
       '<th scope=col>状態</th><th scope=col>詳細</th></tr></thead><tbody>';
-    names.forEach(function (name) {
+    list.forEach(function (name) {
       const c = guard.checks[name];
       const cls = c.status === "ok" ? "ok" :
         (c.status === "down" ? "ng" : "warn");
-      html += '<tr><td class="mono">' + esc(name) +
+      table += '<tr><td class="mono">' + esc(name) +
         '</td><td><span class="badge ' + cls + '">' + esc(c.status) +
         '</span></td><td>' + esc(c.detail || "") + "</td></tr>";
     });
-    html += "</tbody></table></div>";
+    return table + "</tbody></table></div>";
+  };
+  if (ngNames.length) html += guardTable(ngNames);
+  if (okNames.length) {
+    html += "<details><summary>ok のチェック " + okNames.length +
+      " 件を表示</summary>" + guardTable(okNames) + "</details>";
+  }
+  if (!names.length) {
+    html += '<p class="empty">チェックはありません。</p>';
   }
   const events = (guard.events || []).slice(-20).reverse();
   html += "<h3>Guardイベント履歴（新しい順）</h3>";
@@ -1504,18 +1536,36 @@ function renderBanner(summary, services, power, failures) {
   const publicPorts = lastPorts.filter(function (p) {
     return p.scope === "public";
   });
+  const notes = [];
   if (publicPorts.length) {
-    problems.push("公開ポートが " + publicPorts.length + " 件あります（" +
+    const guardChecks = guard.checks || {};
+    const portCheck = Object.keys(guardChecks).filter(function (name) {
+      return name.indexOf("public_ports") >= 0;
+    }).map(function (name) { return guardChecks[name]; })[0];
+    const label = "公開ポート " + publicPorts.length + " 件（" +
       publicPorts.map(function (p) {
         return p.protocol + "/" + p.port;
-      }).join(", ") + "）");
+      }).join(", ") + "）";
+    if (portCheck && portCheck.status === "ok") {
+      notes.push(label + "はGuardの許可リスト内です");
+    } else {
+      problems.push(label + "あります（許可リスト未確認）");
+    }
   }
   const historyStats = lastHistoryStats || {};
+  const periodLabel = historyHours === 24 ? "24時間" :
+    (historyHours === 168 ? "7日" : "30日");
+  const currentMemory = summary.metrics && summary.metrics.memory
+    ? summary.metrics.memory.percent : null;
   if (historyStats.memory_warn) {
-    problems.push("メモリ使用率が80%を超えています");
+    problems.push("メモリは" + periodLabel + "最大 " +
+      pct(historyStats.memory_max) + "（現在 " +
+      pct(currentMemory) + "）で80%を超えた時点があります");
   }
   if (historyStats.swap_rising) {
-    problems.push("swap使用量が増加傾向です");
+    problems.push("swapは" + periodLabel + "で " +
+      (historyStats.swap_delta > 0 ? "+" : "") +
+      pct(historyStats.swap_delta) + " 増加傾向です");
   }
   if (power && power.scheduled) {
     problems.push("電源予約中: " +
@@ -1529,9 +1579,14 @@ function renderBanner(summary, services, power, failures) {
     problems.push("再起動が必要です（パッケージ更新後）");
   }
   const pill = document.getElementById("status-pill");
+  const compact = document.querySelector(
+    'nav.tabs button[aria-selected="true"]');
+  const compactCls = compact && compact.dataset.tab !== "dashboard"
+    ? " compact" : "";
   if (!problems.length) {
-    banner.className = "banner ok";
-    banner.textContent = "異常は検知されていません。";
+    banner.className = "banner ok" + compactCls;
+    banner.textContent = "異常は検知されていません。" +
+      (notes.length ? "（" + notes.join(" / ") + "）" : "");
     pill.className = "status-pill ok";
     pill.textContent = "正常";
     return;
@@ -1539,8 +1594,15 @@ function renderBanner(summary, services, power, failures) {
   const severe = problems.some(function (p) {
     return p.indexOf("障害") >= 0 || p.indexOf("failed") >= 0;
   });
-  banner.className = "banner " + (severe ? "ng" : "warn");
-  banner.textContent = "注意: " + problems.join(" / ");
+  banner.className = "banner " + (severe ? "ng" : "warn") + compactCls;
+  banner.title = problems.join(" / ");
+  banner.innerHTML = "<span>注意: " + esc(problems.join(" / ")) +
+    (notes.length ? "（" + esc(notes.join(" / ")) + "）" : "") +
+    '</span><button type="button" class="sub banner-close" ' +
+    'id="banner-close" aria-label="警告を閉じる">閉じる</button>';
+  document.getElementById("banner-close").addEventListener("click",
+    function () { banner.hidden = true; });
+  banner.hidden = false;
   pill.className = "status-pill " + (severe ? "ng" : "warn");
   pill.textContent = severe ? "障害あり" : "注意あり";
 }
@@ -1663,8 +1725,12 @@ document.querySelectorAll("nav.tabs button").forEach(function (btn) {
       document.getElementById("panel-" + name).hidden =
         name !== btn.dataset.tab;
     });
+    document.getElementById("banner").classList.toggle(
+      "compact", btn.dataset.tab !== "dashboard");
     if (btn.dataset.tab === "files") loadFiles();
-    if (btn.dataset.tab === "docker") loadDocker();
+    if (btn.dataset.tab === "docker" && features.docker.enabled) {
+      loadDocker();
+    }
     if (btn.dataset.tab === "terminal") focusTerminal();
     history.replaceState(null, "", "#" + btn.dataset.tab);
   });
@@ -1686,12 +1752,12 @@ function renderFeatures() {
     document.getElementById("files-body").innerHTML =
       disabledHtml("ファイルマネージャー", "files");
   } else { initFiles(); }
-  if (!features.docker.enabled) {
-    document.getElementById("docker-body").innerHTML =
-      disabledHtml("コンテナ（Docker）", "docker");
-  } else { initDocker(); }
+  initDocker();
+  if (!features.docker.enabled) renderDockerDisabled();
   if (location.hash === "#files") loadFiles();
-  if (location.hash === "#docker") loadDocker();
+  if (location.hash === "#docker" && features.docker.enabled) {
+    loadDocker();
+  }
 }
 // 🤖 電源コマンド
 let powerRendered = false;
@@ -1920,21 +1986,61 @@ let termId = null, termSince = 0, termTimer = null, termPolling = false;
 let termLines = [[]], termRow = 0, termCol = 0, termStyle = "";
 let termRows = 24, termCols = 80, termPending = "";
 let termSaved = {row: 0, col: 0, style: ""};
+let termScrollLock = false, termFontPx = 12, termPollErrors = 0;
 const ANSI_COLORS = ["#484f58", "#ff7b72", "#3fb950", "#d29922",
   "#58a6ff", "#bc8cff", "#39c5cf", "#e6edf3"];
 function focusTerminal() {
   const el = document.getElementById("term-screen");
   if (el) el.focus();
 }
+function updateTermControls() {
+  const connected = !!termId;
+  document.querySelectorAll(
+    "[data-ctrl], [data-key], #term-send, #term-line, #term-copy")
+    .forEach(function (el) { el.disabled = !connected; });
+  const start = document.getElementById("term-start");
+  const close = document.getElementById("term-close");
+  if (start) start.disabled = connected;
+  if (close) close.disabled = !connected;
+}
 function initTerminal() {
+  const info = features.terminal || {};
   document.getElementById("terminal-body").innerHTML =
+    '<p class="muted">実行: ' + esc(info.user || "?") +
+    (info.is_root ? "（root）" : "") + " @ " + esc(info.host || "?") +
+    " / シェル " + esc(info.shell || "?") + " / 初期ディレクトリ " +
+    esc(info.cwd || "?") + " / 同時 " + esc(info.max_sessions) +
+    " セッションまで。入力が約" +
+    Math.round((info.idle_timeout_seconds || 900) / 60) +
+    "分ないと自動終了し、最大寿命は約" +
+    Math.round((info.max_lifetime_seconds || 14400) / 3600) +
+    "時間です。ページを閉じてもセッションは残り、再接続できます。" +
+    "開始・再接続にはパスワード再認証が必要です。</p>" +
     '<div class="row toolbar"><button type="button" id="term-start">セッション開始</button>' +
     '<button type="button" class="sub" id="term-close" disabled>終了</button>' +
     '<button type="button" class="sub" data-ctrl="\\u0003">Ctrl-C</button>' +
     '<button type="button" class="sub" data-ctrl="\\u0004">Ctrl-D</button>' +
     '<button type="button" class="sub" data-ctrl="\\u001a">Ctrl-Z</button>' +
+    '<button type="button" class="sub" id="term-copy">画面コピー</button>' +
+    '<button type="button" class="sub" id="term-clear">画面クリア</button>' +
+    '<label class="muted"><input type="checkbox" id="term-scroll-lock"> 自動スクロール停止</label>' +
+    '<button type="button" class="sub" id="term-font-down" aria-label="文字を小さく">A-</button>' +
+    '<button type="button" class="sub" id="term-font-up" aria-label="文字を大きく">A+</button>' +
+    '<button type="button" class="sub" id="term-fullscreen">全画面</button>' +
     '<span class="muted" id="term-status">未接続。開始後に画面をクリックして入力できます。</span></div>' +
-    '<div class="term" id="term-screen" tabindex="0" role="textbox" aria-label="ターミナル画面"></div>' +
+    '<div class="row" id="term-sessions"></div>' +
+    '<div class="term" id="term-screen" tabindex="0" role="textbox" aria-label="ターミナル画面">' +
+    "未接続です。「セッション開始」を押すと、ここにシェルが開きます。" +
+    "既存セッションがある場合は上の一覧から再接続できます。</div>" +
+    '<div class="term-keys" aria-label="特殊キー">' +
+    ["Tab:\\t", "Esc:\\u001b", "↑:\\u001b[A", "↓:\\u001b[B",
+     "←:\\u001b[D", "→:\\u001b[C", "Home:\\u001b[H",
+     "End:\\u001b[F", "PgUp:\\u001b[5~", "PgDn:\\u001b[6~"]
+      .map(function (pair) {
+        const parts = pair.split(":");
+        return '<button type="button" class="sub" data-key="' +
+          parts[1] + '">' + parts[0] + "</button>";
+      }).join("") + "</div>" +
     '<div class="row term-input"><input type="text" id="term-line" placeholder="モバイル用: コマンドを入力して送信" aria-label="コマンド入力" style="flex:1">' +
     '<button type="button" id="term-send">送信</button></div>';
   document.getElementById("term-start").addEventListener("click", startTerminal);
@@ -1960,6 +2066,48 @@ function initTerminal() {
   window.addEventListener("resize", function () {
     if (termId) resizeTerminal();
   });
+  document.getElementById("term-scroll-lock")
+    .addEventListener("change", function () {
+      termScrollLock = this.checked;
+    });
+  document.getElementById("term-clear").addEventListener("click",
+    function () {
+      termLines = [[]]; termRow = 0; termCol = 0; renderTerminal();
+    });
+  document.getElementById("term-copy").addEventListener("click",
+    async function () {
+      const text = termLines.map(function (line) {
+        return line.map(function (c) { return c.ch; }).join("")
+          .replace(/\\s+$/, "");
+      }).join("\\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        termStatus("画面をコピーしました");
+      } catch (e) { termStatus("コピーできませんでした"); }
+    });
+  [["term-font-down", -1], ["term-font-up", 1]].forEach(
+    function (pair) {
+      document.getElementById(pair[0]).addEventListener("click",
+        function () {
+          termFontPx = Math.max(9, Math.min(20,
+            termFontPx + pair[1]));
+          document.getElementById("term-screen").style.fontSize =
+            termFontPx + "px";
+          if (termId) resizeTerminal();
+        });
+    });
+  document.getElementById("term-fullscreen").addEventListener("click",
+    function () {
+      const el = document.getElementById("term-screen");
+      if (el.requestFullscreen) el.requestFullscreen();
+    });
+  document.querySelectorAll("[data-key]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      sendTerminal(btn.dataset.key); focusTerminal();
+    });
+  });
+  updateTermControls();
+  loadTermSessions();
 }
 function termSize() {
   const el = document.getElementById("term-screen");
@@ -1969,6 +2117,73 @@ function termSize() {
     Math.floor((el.clientHeight - 20) / 16)));
   return {cols: cols, rows: rows};
 }
+async function loadTermSessions() {
+  const box = document.getElementById("term-sessions");
+  if (!box) return;
+  try {
+    const data = await api("/api/v1/terminal/sessions");
+    const sessions = data.sessions || [];
+    if (!sessions.length) {
+      box.innerHTML = '<span class="muted">既存セッションはありません' +
+        '（ページを閉じてもセッションは残り、ここから再接続できます）</span>';
+      return;
+    }
+    box.innerHTML = sessions.map(function (s, idx) {
+      return '<span class="badge plain">' +
+        (s.alive ? "稼働中" : "終了") + " " +
+        esc(new Date(s.created_at * 1000).toLocaleTimeString()) +
+        "</span>" +
+        (s.alive && s.id !== termId
+          ? '<button type="button" class="sub" data-attach="' + idx +
+            '">再接続</button>' : "") +
+        '<button type="button" class="sub" data-term-close="' + idx +
+        '">このセッションを終了</button>';
+    }).join(" ");
+    box.querySelectorAll("[data-attach]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        attachTerminal(sessions[Number(btn.dataset.attach)].id);
+      });
+    });
+    box.querySelectorAll("[data-term-close]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const target = sessions[Number(btn.dataset.termClose)];
+        if (!confirm("このセッションを終了しますか？")) return;
+        await apiJson("/api/v1/terminal/sessions/" + target.id +
+          "/close", {}).catch(function () {});
+        if (target.id === termId) stopTerminalPolling();
+        loadTermSessions();
+      });
+    });
+  } catch (e) { box.innerHTML = ""; }
+}
+async function attachTerminal(id) {
+  try {
+    await apiJsonWithReauth(
+      "/api/v1/terminal/sessions/" + id + "/attach", {});
+    termId = id; termSince = 0; termPollErrors = 0;
+    termLines = [[]]; termRow = 0; termCol = 0; termStyle = "";
+    termPending = ""; termSaved = {row: 0, col: 0, style: ""};
+    updateTermControls();
+    termStatus("再接続しました（スクロールバックを再生中）");
+    if (termTimer) clearInterval(termTimer);
+    pollTerminal();
+    termTimer = setInterval(pollTerminal, 300);
+    resizeTerminal();
+    focusTerminal();
+  } catch (e) { alert("再接続できません: " + e.message); }
+}
+function termRemainingText(data) {
+  const parts = [];
+  if (data.idle_remaining_seconds != null) {
+    parts.push("アイドル終了まで約" +
+      Math.ceil(data.idle_remaining_seconds / 60) + "分");
+  }
+  if (data.lifetime_remaining_seconds != null) {
+    parts.push("最大寿命まで約" +
+      Math.ceil(data.lifetime_remaining_seconds / 60) + "分");
+  }
+  return parts.length ? "接続中（" + parts.join(" / ") + "）" : "接続中";
+}
 async function startTerminal() {
   try {
     const size = termSize();
@@ -1977,9 +2192,8 @@ async function startTerminal() {
     termLines = [[]]; termRow = 0; termCol = 0; termStyle = "";
     termRows = size.rows; termCols = size.cols; termPending = "";
     termSaved = {row: 0, col: 0, style: ""};
-    document.getElementById("term-close").disabled = false;
-    document.getElementById("term-start").disabled = true;
-    document.getElementById("term-status").textContent = "接続中";
+    updateTermControls();
+    termStatus("接続中"); loadTermSessions();
     pollTerminal();
     termTimer = setInterval(pollTerminal, 300);
     focusTerminal();
@@ -1996,10 +2210,7 @@ async function closeTerminal() {
 function stopTerminalPolling() {
   if (termTimer) clearInterval(termTimer);
   termTimer = null; termId = null;
-  const close = document.getElementById("term-close");
-  const start = document.getElementById("term-start");
-  if (close) close.disabled = true;
-  if (start) start.disabled = false;
+  updateTermControls();
 }
 function termStatus(text) {
   const el = document.getElementById("term-status");
@@ -2020,14 +2231,23 @@ async function pollTerminal() {
       }
       termFeed(new TextDecoder("utf-8").decode(bytesArr));
     }
+    termPollErrors = 0;
+    if (data.alive) termStatus(termRemainingText(data));
     if (!data.alive) {
       stopTerminalPolling();
+      loadTermSessions();
       termStatus("セッション終了（終了コード " +
         (data.exit_code == null ? "?" : data.exit_code) + "）");
     }
   } catch (e) {
-    stopTerminalPolling();
-    termStatus("切断されました");
+    termPollErrors += 1;
+    if (termPollErrors >= 5) {
+      stopTerminalPolling();
+      termStatus("切断されました（セッション一覧から再接続できます）");
+      loadTermSessions();
+    } else {
+      termStatus("通信エラー。再試行中…（" + termPollErrors + "/5）");
+    }
   } finally {
     termPolling = false;
   }
@@ -2387,7 +2607,7 @@ function renderTerminal() {
     if (current) html += "</span>";
     return html;
   }).join("\\n");
-  el.scrollTop = el.scrollHeight;
+  if (!termScrollLock) el.scrollTop = el.scrollHeight;
 }
 // 📁 ファイルマネージャー
 let fileRoot = 0, filePath = "", fileEntries = [];
@@ -2397,14 +2617,21 @@ function initFiles() {
     '<div class="row toolbar"><label>ルート <select id="file-root">' +
     roots.map(function (r) {
       return '<option value="' + esc(r.id) + '">' + esc(r.name) +
-        "</option>";
+        "（" + esc(r.path || "") + "）</option>";
     }).join("") + "</select></label>" +
     '<label><input type="checkbox" id="file-hidden"> 隠しファイル</label>' +
-    '<label>並び <select id="file-sort"><option value="name">名前</option>' +
-    '<option value="size">サイズ</option><option value="mtime">更新日時</option>' +
+    '<label>並び <select id="file-sort"><option value="name">名前 ↑</option>' +
+    '<option value="size">サイズ ↓</option><option value="mtime">更新日時 ↓</option>' +
     '</select></label>' +
     '<input type="search" id="file-filter" placeholder="絞り込み" aria-label="絞り込み">' +
-    '<button type="button" class="sub" id="file-reload">再読み込み</button></div>' +
+    '<button type="button" class="sub" id="file-reload">一覧を再読込</button>' +
+    '<button type="button" class="sub" id="file-copy-path">現在パスをコピー</button>' +
+    '<span class="muted" id="file-count"></span>' +
+    '<input type="search" id="file-search" placeholder="配下を再帰検索" aria-label="再帰検索">' +
+    '<button type="button" class="sub" id="file-search-btn">検索</button></div>' +
+    '<div class="drop-zone" id="file-drop">ここへファイルをドラッグ＆ドロップでアップロード（複数可、1件あたり上限 ' +
+    bytes(features.files.max_upload_bytes || 0) +
+    '、同名は確認してから上書き）</div>' +
     '<div class="row crumbs" id="file-crumbs" aria-label="現在の場所"></div>' +
     '<div class="row" id="file-actions"></div>' +
     '<div class="scroll" id="file-list"></div>' +
@@ -2418,6 +2645,31 @@ function initFiles() {
   document.getElementById("file-filter").addEventListener("input",
     renderFileList);
   document.getElementById("file-reload").addEventListener("click", loadFiles);
+  document.getElementById("file-copy-path").addEventListener("click",
+    async function () {
+      const root = (features.files.roots || [])[fileRoot] || {};
+      const full = (root.path || "") +
+        (filePath ? "/" + filePath : "");
+      try { await navigator.clipboard.writeText(full); } catch (e) {}
+    });
+  document.getElementById("file-search-btn").addEventListener("click",
+    searchFiles);
+  document.getElementById("file-search").addEventListener("keydown",
+    function (e) { if (e.key === "Enter") searchFiles(); });
+  const drop = document.getElementById("file-drop");
+  ["dragenter", "dragover"].forEach(function (name) {
+    drop.addEventListener(name, function (e) {
+      e.preventDefault(); drop.classList.add("over");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (name) {
+    drop.addEventListener(name, function (e) {
+      e.preventDefault(); drop.classList.remove("over");
+    });
+  });
+  drop.addEventListener("drop", function (e) {
+    uploadFiles(Array.from(e.dataTransfer.files || []));
+  });
   renderFileActions();
 }
 function renderFileActions() {
@@ -2430,7 +2682,9 @@ function renderFileActions() {
   box.innerHTML =
     '<button type="button" class="sub" id="file-mkdir">フォルダ作成</button>' +
     '<button type="button" class="sub" id="file-new">新規テキスト</button>' +
-    '<label class="muted">アップロード <input type="file" id="file-upload"></label>';
+    '<label class="muted">アップロード <input type="file" id="file-upload" multiple></label>' +
+    '<button type="button" class="sub" id="file-bulk-delete">選択を削除</button>' +
+    '<span class="muted" id="file-upload-status"></span>';
   document.getElementById("file-mkdir").addEventListener("click",
     async function () {
       const name = prompt("フォルダ名");
@@ -2443,25 +2697,98 @@ function renderFileActions() {
     if (name) openEditor(joinPath(filePath, name), "", true);
   });
   document.getElementById("file-upload").addEventListener("change",
-    async function () {
-      const file = this.files[0];
-      if (!file) return;
-      const url = "/api/v1/files/upload?root=" + fileRoot +
-        "&path=" + encodeURIComponent(filePath) +
-        "&name=" + encodeURIComponent(file.name);
-      let res = await fetch(url, {method: "POST",
-        headers: {"X-CSRF-Token": csrfToken}, body: file});
-      if (res.status === 409 &&
-          confirm(file.name + " は既にあります。上書きしますか？")) {
-        res = await fetch(url + "&overwrite=1", {method: "POST",
-          headers: {"X-CSRF-Token": csrfToken}, body: file});
-      }
-      const data = await res.json().catch(function () { return {}; });
-      if (!res.ok) alert("アップロード失敗: " +
-        (data.message || res.status));
+    function () {
+      uploadFiles(Array.from(this.files || []));
       this.value = "";
+    });
+  document.getElementById("file-bulk-delete").addEventListener("click",
+    async function () {
+      const checked = Array.from(document.querySelectorAll(
+        "[data-select]:checked"));
+      if (!checked.length) { alert("選択がありません"); return; }
+      if (!confirm(checked.length +
+          " 件を削除しますか？（ゴミ箱へ移動します）")) return;
+      for (const box of checked) {
+        const entry = fileEntries[Number(box.dataset.select)];
+        await apiJson("/api/v1/files/delete", {root: fileRoot,
+          path: joinPath(filePath, entry.name), confirm: true,
+          recursive: entry.type === "dir"})
+          .catch(function (e) { alert(entry.name + ": " + e.message); });
+      }
       loadFiles();
     });
+}
+async function uploadFiles(files) {
+  if (!files.length) return;
+  if (!features.files.allow_write) {
+    alert("書き込みは許可されていません"); return;
+  }
+  const status = document.getElementById("file-upload-status");
+  let done = 0;
+  for (const file of files) {
+    if (status) {
+      status.textContent = "アップロード中 " + (done + 1) + "/" +
+        files.length + ": " + file.name;
+    }
+    const url = "/api/v1/files/upload?root=" + fileRoot +
+      "&path=" + encodeURIComponent(filePath) +
+      "&name=" + encodeURIComponent(file.name);
+    let res = await fetch(url, {method: "POST",
+      headers: {"X-CSRF-Token": csrfToken}, body: file});
+    if (res.status === 409 &&
+        confirm(file.name + " は既にあります。上書きしますか？")) {
+      res = await fetch(url + "&overwrite=1", {method: "POST",
+        headers: {"X-CSRF-Token": csrfToken}, body: file});
+    }
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      alert("アップロード失敗: " + file.name + " " +
+        (data.message || res.status));
+    }
+    done += 1;
+  }
+  if (status) status.textContent = done + " 件処理しました";
+  loadFiles();
+}
+async function searchFiles() {
+  const query = document.getElementById("file-search").value.trim();
+  if (!query) { loadFiles(); return; }
+  const hidden = document.getElementById("file-hidden").checked;
+  try {
+    const data = await api("/api/v1/files/search?root=" + fileRoot +
+      "&path=" + encodeURIComponent(filePath) +
+      "&q=" + encodeURIComponent(query) +
+      "&show_hidden=" + (hidden ? "1" : "0"));
+    const results = data.results || [];
+    let html = "<p class=muted>検索結果 " + results.length + " 件" +
+      (data.truncated ? "（上限で打ち切り）" : "") +
+      ' <button type="button" class="sub" id="file-search-clear">' +
+      "一覧へ戻る</button></p><table><thead><tr><th scope=col>パス</th>" +
+      "<th scope=col>種別</th><th scope=col class=num>サイズ</th>" +
+      "<th scope=col>操作</th></tr></thead><tbody>";
+    results.forEach(function (e, idx) {
+      html += "<tr><td>" + esc(e.path) + "</td><td>" + esc(e.type) +
+        '</td><td class="num">' +
+        (e.type === "file" ? bytes(e.size) : "—") + "</td><td>" +
+        '<button type="button" class="sub" data-search-open="' + idx +
+        '">開く</button></td></tr>';
+    });
+    const list = document.getElementById("file-list");
+    list.innerHTML = html + "</tbody></table>" +
+      (results.length ? "" : '<p class="empty">見つかりませんでした。</p>');
+    document.getElementById("file-search-clear")
+      .addEventListener("click", loadFiles);
+    list.querySelectorAll("[data-search-open]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const entry = results[Number(btn.dataset.searchOpen)];
+        if (entry.type === "dir") {
+          filePath = entry.path; loadFiles();
+        } else {
+          openFile(entry.path);
+        }
+      });
+    });
+  } catch (e) { alert("検索失敗: " + e.message); }
 }
 function joinPath(base, name) {
   return base ? base + "/" + name : name;
@@ -2507,29 +2834,55 @@ function renderCrumbs() {
     });
   });
 }
+function relativeTime(mtime) {
+  const diff = Date.now() / 1000 - mtime;
+  if (diff < 60) return "たった今";
+  if (diff < 3600) return Math.floor(diff / 60) + "分前";
+  if (diff < 86400) return Math.floor(diff / 3600) + "時間前";
+  if (diff < 86400 * 30) return Math.floor(diff / 86400) + "日前";
+  return new Date(mtime * 1000).toLocaleDateString();
+}
+function fileIcon(e) {
+  if (e.type === "dir") return "📁 ";
+  if (e.type === "symlink") return "🔗 ";
+  if (/\\.(png|jpe?g|gif|webp|bmp)$/i.test(e.name)) return "🖼️ ";
+  if (/\\.(log|txt|md|json|toml|ya?ml)$/i.test(e.name)) return "📄 ";
+  if (/backup/i.test(e.name)) return "🗄️ ";
+  return "📄 ";
+}
 function renderFileList() {
   const filter = (document.getElementById("file-filter").value || "")
     .toLowerCase();
   const entries = fileEntries.filter(function (e) {
     return !filter || e.name.toLowerCase().indexOf(filter) >= 0;
   });
-  let html = "<table><thead><tr><th scope=col>名前</th><th scope=col>種別</th>" +
-    "<th scope=col class=num>サイズ</th><th scope=col>更新日時</th><th scope=col>権限</th>" +
+  const countBox = document.getElementById("file-count");
+  if (countBox) {
+    countBox.textContent = entries.length + " 件表示 / 全 " +
+      fileEntries.length + " 件";
+  }
+  let html = "<table><thead><tr><th scope=col>選択</th><th scope=col>名前</th><th scope=col>種別</th>" +
+    "<th scope=col class=num>サイズ</th><th scope=col>更新日時</th><th scope=col>所有者</th><th scope=col>権限</th>" +
     "<th scope=col>操作</th></tr></thead><tbody>";
   if (filePath) {
-    html += '<tr><td><button type="button" class="sub" id="file-up">..（上へ）</button></td>' +
-      "<td>dir</td><td>—</td><td>—</td><td>—</td><td></td></tr>";
+    html += '<tr><td></td><td><button type="button" class="sub" id="file-up">..（上へ）</button></td>' +
+      "<td>dir</td><td>—</td><td>—</td><td>—</td><td>—</td><td></td></tr>";
   }
   entries.forEach(function (e, idx) {
     const isDir = e.type === "dir" ||
       (e.type === "symlink" && e.link_target_type === "dir");
-    html += "<tr><td>" + (isDir
+    html += '<tr><td><input type="checkbox" data-select="' + idx +
+      '" aria-label="選択"></td><td>' + fileIcon(e) + (isDir
       ? '<button type="button" class="file-name" data-open="' + idx +
         '">' + esc(e.name) + "/</button>"
       : esc(e.name)) + '</td><td><span class="badge plain">' +
       esc(e.type) + '</span></td><td class="num">' +
-      (e.type === "file" ? bytes(e.size) : "—") + "</td><td>" +
-      esc(new Date(e.mtime * 1000).toLocaleString()) + "</td><td>" +
+      (e.type === "file" ? bytes(e.size)
+        : (e.children != null ? e.children + " 件" : "—")) +
+      '</td><td title="' +
+      esc(new Date(e.mtime * 1000).toLocaleString()) + '">' +
+      esc(relativeTime(e.mtime)) + "</td><td>" +
+      esc(e.owner || "—") + "</td><td>" +
       esc(e.mode) + "</td><td>";
     if (e.type === "file" || e.type === "symlink") {
       html += '<button type="button" class="sub" data-edit="' + idx +
@@ -2540,8 +2893,13 @@ function renderFileList() {
     if (features.files.allow_write) {
       html += '<button type="button" class="sub" data-rename="' + idx +
         '">名前変更</button>' +
-        '<button type="button" class="sub" data-delete="' + idx +
-        '">削除</button>';
+        '<button type="button" class="sub" data-copy="' + idx +
+        '">コピー</button>' +
+        '<button type="button" class="sub danger" data-delete="' + idx +
+        '">削除</button>' +
+        (filePath.indexOf(".serverportal-trash") === 0
+          ? '<button type="button" class="sub danger" data-permanent="' + idx +
+            '">完全削除</button>' : "");
     }
     html += "</td></tr>";
   });
@@ -2585,6 +2943,30 @@ function renderFileList() {
         new_path: joinPath(filePath, name)});
     });
   });
+  list.querySelectorAll("[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const entry = entries[Number(btn.dataset.copy)];
+      const dest = prompt("コピー先パス（ルートからの相対パス）",
+        joinPath(filePath, entry.name + ".copy"));
+      if (!dest) return;
+      await fileOp("/api/v1/files/copy", {root: fileRoot,
+        path: joinPath(filePath, entry.name), new_path: dest});
+    });
+  });
+  list.querySelectorAll("[data-permanent]").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      const entry = entries[Number(btn.dataset.permanent)];
+      if (!confirm(entry.name +
+          " を完全削除しますか？（戻せません）")) return;
+      try {
+        await apiJsonWithReauth("/api/v1/files/delete",
+          {root: fileRoot, path: joinPath(filePath, entry.name),
+           confirm: true, recursive: entry.type === "dir",
+           permanent: true});
+        loadFiles();
+      } catch (e) { alert("失敗: " + e.message); }
+    });
+  });
   list.querySelectorAll("[data-delete]").forEach(function (btn) {
     btn.addEventListener("click", async function () {
       const entry = entries[Number(btn.dataset.delete)];
@@ -2598,21 +2980,71 @@ function renderFileList() {
   });
 }
 async function openFile(path) {
+  if (/\\.(png|jpe?g|gif|webp|bmp)$/i.test(path)) {
+    const box = document.getElementById("file-editor");
+    box.innerHTML = "<h3>" + esc(path) + "</h3>" +
+    '<p class="editor-meta" id="editor-meta"></p>' +
+      '<div class="file-preview"><img alt="' + esc(path) +
+      '" src="/api/v1/files/preview?root=' + fileRoot + "&path=" +
+      encodeURIComponent(path) + '"></div>' +
+      '<div class="row"><button type="button" class="sub" ' +
+      'id="preview-close">閉じる</button></div>';
+    document.getElementById("preview-close").addEventListener("click",
+      function () { box.innerHTML = ""; });
+    box.scrollIntoView({behavior: "smooth"});
+    return;
+  }
   try {
     const data = await api("/api/v1/files/read?root=" + fileRoot +
       "&path=" + encodeURIComponent(path));
     openEditor(path, data.content, false);
-  } catch (e) { alert("開けません: " + e.message); }
+  } catch (e) {
+    if (e.status === 413 && confirm(
+        "編集上限を超えています。末尾だけ表示しますか？")) {
+      try {
+        const tail = await api("/api/v1/files/tail?root=" + fileRoot +
+          "&path=" + encodeURIComponent(path) + "&bytes=262144");
+        openEditor(path + "（末尾表示・編集不可）", tail.content,
+          false, true);
+        return;
+      } catch (e2) { alert("開けません: " + e2.message); return; }
+    }
+    alert("開けません: " + e.message);
+  }
 }
-function openEditor(path, content, isNew) {
+function openEditor(path, content, isNew, readonly) {
   const box = document.getElementById("file-editor");
   box.innerHTML = "<h3>" + esc(path) + "</h3>" +
+    '<p class="editor-meta" id="editor-meta"></p>' +
     '<textarea class="editor" id="editor-text" aria-label="ファイル編集"></textarea>' +
     '<div class="row">' +
-    (features.files.allow_write
-      ? '<button type="button" id="editor-save">保存</button>' : "") +
+    (features.files.allow_write && !readonly
+      ? '<button type="button" id="editor-save">保存 (Ctrl+S)</button>' : "") +
     '<button type="button" class="sub" id="editor-close">閉じる</button></div>';
-  document.getElementById("editor-text").value = content;
+  const editor = document.getElementById("editor-text");
+  editor.value = content;
+  editor.readOnly = !!readonly;
+  const meta = document.getElementById("editor-meta");
+  function updateMeta(dirty) {
+    meta.textContent = content.split("\\n").length + " 行 / " +
+      bytes(new Blob([editor.value]).size) +
+      (dirty ? " / 未保存の変更あり" : "");
+  }
+  updateMeta(false);
+  editor.addEventListener("input", function () { updateMeta(true); });
+  editor.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      const saveBtn = document.getElementById("editor-save");
+      if (saveBtn) saveBtn.click();
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const start = editor.selectionStart;
+      editor.setRangeText("  ", start, editor.selectionEnd, "end");
+      updateMeta(true);
+    }
+  });
   document.getElementById("editor-close").addEventListener("click",
     function () { box.innerHTML = ""; });
   const save = document.getElementById("editor-save");
@@ -2622,16 +3054,58 @@ function openEditor(path, content, isNew) {
         content: document.getElementById("editor-text").value,
         overwrite: !isNew});
       alert("保存しました");
+      updateMeta(false);
       loadFiles();
     } catch (e) { alert("保存失敗: " + e.message); }
   });
   box.scrollIntoView({behavior: "smooth"});
 }
 // 📌 Docker
+async function renderDockerDisabled() {
+  const box = document.getElementById("docker-banner");
+  let statusText = "状態を確認中…";
+  try {
+    const info = await api("/api/v1/docker/status");
+    statusText = info.available
+      ? "Dockerデーモンは稼働中です（" + info.version +
+        "、コンテナ " + info.containers + " 件）。Portal側の機能だけ無効です。"
+      : "Dockerデーモンへ接続できません（" +
+        (info.error || "理由不明") + "）。";
+  } catch (e) { statusText = "状態を取得できませんでした。"; }
+  if (box) {
+    box.innerHTML = '<div class="empty"><p><strong>' +
+      "コンテナ機能は無効です。</strong></p><p>" + esc(statusText) +
+      "</p><p>管理者パスワード: " +
+      (features.password_set ? "設定済み" : "未設定（有効化には必須）") +
+      "</p><p>有効化手順:</p><ol>" +
+      "<li>設定ファイル（通常 /etc/serverportal-serverguard/" +
+      "serverportal.toml）に下の設定例を追加</li>" +
+      "<li>Portalを再起動（systemctl restart serverportal）</li>" +
+      "<li>この画面を再読み込みして状態を確認</li></ol>" +
+      '<pre id="docker-config-example">[docker]\\nenabled = true\\n' +
+      "allow_actions = false  # 操作も許可する場合だけ true</pre>" +
+      '<button type="button" class="sub" id="docker-config-copy">' +
+      "設定例をコピー</button></div>";
+    const copy = document.getElementById("docker-config-copy");
+    if (copy) copy.addEventListener("click", async function () {
+      try {
+        await navigator.clipboard.writeText(
+          document.getElementById("docker-config-example").textContent);
+      } catch (e) {}
+    });
+  }
+}
 function initDocker() {
   document.getElementById("docker-body").innerHTML =
     '<div class="row toolbar"><button type="button" class="sub" id="docker-reload">再読み込み</button>' +
+    '<input type="search" id="docker-filter" placeholder="絞り込み" aria-label="コンテナ絞り込み">' +
+    '<label class="muted"><input type="checkbox" id="docker-running-only"> 稼働中のみ</label>' +
+    '<label class="muted">ログ行数 <select id="docker-log-tail">' +
+    '<option>100</option><option selected>200</option><option>500</option>' +
+    '<option>1000</option></select></label>' +
+    '<label class="muted"><input type="checkbox" id="docker-log-ts"> 時刻付き</label>' +
     '<span class="muted" id="docker-status"></span></div>' +
+    '<div id="docker-banner"></div>' +
     '<div id="docker-containers"></div><div id="docker-detail"></div>' +
     "<h3>イメージ</h3>" + '<div class="scroll" id="docker-images"></div>' +
     "<h3>ボリューム / ネットワーク</h3>" +
@@ -2639,27 +3113,66 @@ function initDocker() {
     '<div class="scroll" id="docker-networks"></div>';
   document.getElementById("docker-reload").addEventListener("click",
     loadDocker);
+  document.getElementById("docker-filter").addEventListener("input",
+    loadDocker);
+  document.getElementById("docker-running-only")
+    .addEventListener("change", loadDocker);
 }
 async function loadDocker() {
   if (!features.docker.enabled ||
       !document.getElementById("docker-containers")) return;
   const status = document.getElementById("docker-status");
   try {
+    const info = await api("/api/v1/docker/status")
+      .catch(function () { return null; });
+    const banner = document.getElementById("docker-banner");
+    if (banner && info) {
+      banner.innerHTML = info.available
+        ? '<p class="state-box ok">Docker ' + esc(info.version) +
+          " / コンテナ " + esc(info.containers) + " 件（稼働中 " +
+          esc(info.running) + " 件）" +
+          (info.allow_actions ? "" : " / 操作は無効（allow_actions=false）") +
+          "</p>"
+        : '<p class="state-box warn">Dockerデーモンへ接続できません: ' +
+          esc(info.error || "理由不明") +
+          "。Dockerが停止中なら、この表示のままで問題ありません。</p>";
+      if (!info.available) {
+        document.getElementById("docker-containers").innerHTML = "";
+        status.textContent = "";
+        return;
+      }
+    }
     const data = await api("/api/v1/docker/containers");
     const stats = await api("/api/v1/docker/stats")
       .catch(function () { return {stats: []}; });
     const byName = {};
     (stats.stats || []).forEach(function (s) { byName[s.name] = s; });
+    const filter = (document.getElementById("docker-filter").value || "")
+      .toLowerCase();
+    const runningOnly =
+      document.getElementById("docker-running-only").checked;
+    const containers = (data.containers || []).filter(function (c) {
+      if (runningOnly && String(c.state).toLowerCase() !== "running") {
+        return false;
+      }
+      return !filter || (c.name + " " + c.image + " " + c.state)
+        .toLowerCase().indexOf(filter) >= 0;
+    });
     let html = "<table><thead><tr><th scope=col>名前</th><th scope=col>イメージ</th>" +
-      "<th scope=col>状態</th><th scope=col>ポート</th><th scope=col class=num>CPU</th>" +
+      "<th scope=col>状態</th><th scope=col>稼働</th><th scope=col>ポート</th>" +
+      "<th scope=col>ネットワーク</th><th scope=col class=num>CPU</th>" +
       "<th scope=col class=num>メモリ</th><th scope=col>操作</th></tr></thead><tbody>";
-    (data.containers || []).forEach(function (c, idx) {
+    containers.forEach(function (c, idx) {
       const s = byName[c.name] || {};
       const running = String(c.state).toLowerCase() === "running";
       html += "<tr><td>" + esc(c.name) + "</td><td>" + esc(c.image) +
         '</td><td><span class="badge ' + (running ? "ok" : "warn") +
         '">' + esc(c.state) + "</span><div class=muted>" +
-        esc(c.status) + '</div></td><td class="mono">' + esc(c.ports) +
+        esc(c.status) +
+        (c.health ? " / health: " + esc(c.health) : "") +
+        '</div></td><td>' + esc(c.running_for || "—") +
+        '</td><td class="mono">' + esc(c.ports) +
+        "</td><td>" + esc(c.networks || "—") +
         '</td><td class="num">' + esc(s.cpu_percent || "—") +
         '</td><td class="num">' + esc(s.memory_usage || "—") +
         "</td><td>" +
@@ -2679,10 +3192,10 @@ async function loadDocker() {
     });
     document.getElementById("docker-containers").innerHTML =
       '<div class="scroll">' + html + "</tbody></table></div>" +
-      ((data.containers || []).length ? "" :
-        '<p class="empty">コンテナがありません。</p>');
+      (containers.length ? "" :
+        '<p class="empty">条件に合うコンテナがありません。</p>');
     status.textContent = "更新 " + new Date().toLocaleTimeString();
-    bindDockerButtons(data.containers || []);
+    bindDockerButtons(containers);
     loadDockerLists();
   } catch (e) {
     status.textContent = "";
@@ -2708,8 +3221,11 @@ function bindDockerButtons(containers) {
     btn.addEventListener("click", async function () {
       const c = containers[Number(btn.dataset.logs)];
       try {
+        const tail = document.getElementById("docker-log-tail").value;
+        const ts = document.getElementById("docker-log-ts").checked;
         const data = await api("/api/v1/docker/containers/" +
-          encodeURIComponent(c.id || c.name) + "/logs?tail=200");
+          encodeURIComponent(c.id || c.name) + "/logs?tail=" + tail +
+          (ts ? "&timestamps=1" : ""));
         showDockerDetail(c.name + " ログ",
           (data.lines || []).join("\\n") || "（ログなし）");
       } catch (e) { alert("取得失敗: " + e.message); }
@@ -2721,7 +3237,7 @@ function bindDockerButtons(containers) {
       const action = btn.dataset.dockerAction;
       if (!confirm(c.name + " を " + action + " しますか？")) return;
       try {
-        await apiJson("/api/v1/docker/containers/" +
+        await apiJsonWithReauth("/api/v1/docker/containers/" +
           encodeURIComponent(c.id || c.name) + "/action",
           {action: action, confirm: true});
         loadDocker();
@@ -2731,8 +3247,18 @@ function bindDockerButtons(containers) {
 }
 function showDockerDetail(title, text) {
   const box = document.getElementById("docker-detail");
-  box.innerHTML = "<h3>" + esc(title) + "</h3><pre></pre>";
+  box.innerHTML = "<h3>" + esc(title) + "</h3>" +
+    '<div class="row"><button type="button" class="sub" ' +
+    'id="docker-detail-copy">コピー</button>' +
+    '<button type="button" class="sub" id="docker-detail-close">' +
+    "閉じる</button></div><pre></pre>";
   box.querySelector("pre").textContent = text;
+  document.getElementById("docker-detail-copy")
+    .addEventListener("click", async function () {
+      try { await navigator.clipboard.writeText(text); } catch (e) {}
+    });
+  document.getElementById("docker-detail-close")
+    .addEventListener("click", function () { box.innerHTML = ""; });
   box.scrollIntoView({behavior: "smooth"});
 }
 async function loadDockerLists() {

@@ -63,7 +63,7 @@ class UiImprovementsTest(unittest.TestCase):
         self.assertIn("<th scope=col>ポート</th>", INDEX_HTML)
         self.assertIn("<th scope=col>範囲</th>", INDEX_HTML)
         self.assertIn('p.scope === "public"', INDEX_HTML)
-        self.assertIn("公開ポートが ", INDEX_HTML)
+        self.assertIn("Guardの許可リスト内です", INDEX_HTML)
 
     # 🔐 公開IPマスク切替（既定マスク・保持）
     def test_public_ip_mask_toggle(self):
@@ -123,12 +123,13 @@ class UiImprovementsTest(unittest.TestCase):
     def test_memory_and_swap_warnings(self):
         self.assertIn("stats.memory_warn", INDEX_HTML)
         self.assertIn("m.memory.percent >= 80", INDEX_HTML)
-        self.assertIn("メモリ80%警告", INDEX_HTML)
+        self.assertIn("最大が80%超", INDEX_HTML)
+        self.assertIn("を超えた時点があります", INDEX_HTML)
         self.assertIn("stats.swap_rising", INDEX_HTML)
-        self.assertIn("swap増加傾向", INDEX_HTML)
+        self.assertIn("増加傾向です", INDEX_HTML)
         self.assertIn("alert-card", INDEX_HTML)
-        self.assertIn("メモリ使用率が80%を超えています", INDEX_HTML)
-        self.assertIn("swap使用量が増加傾向です", INDEX_HTML)
+        self.assertIn("メモリは", INDEX_HTML)
+        self.assertIn("swapは", INDEX_HTML)
 
     # 📌 サービスの意図的停止・ok・label
     def test_services_expected_label_ok(self):
@@ -178,8 +179,8 @@ class UiImprovementsTest(unittest.TestCase):
         self.assertIn('e.code !== "reauth_required"', INDEX_HTML)
         self.assertIn("e.status !== 403", INDEX_HTML)
         self.assertIn("await requestReauth();", INDEX_HTML)
-        # 💡 定義1件＋ターミナル作成・電源実行・電源キャンセルの3件
-        self.assertEqual(INDEX_HTML.count("apiJsonWithReauth("), 4)
+        # 💡 定義1件＋ターミナル作成/再接続・電源2件・完全削除・Docker操作
+        self.assertEqual(INDEX_HTML.count("apiJsonWithReauth("), 7)
         self.assertIn(
             'apiJsonWithReauth("/api/v1/terminal/sessions", size)',
             INDEX_HTML)

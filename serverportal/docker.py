@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import subprocess
 from typing import Any, Callable
@@ -111,7 +112,23 @@ def parse_containers(text: str) -> list[dict[str, Any]]:
         "status": _text(row.get("Status")),
         "ports": _text(row.get("Ports")),
         "created_at": _text(row.get("CreatedAt")),
+        "running_for": _text(row.get("RunningFor")),
+        "networks": _text(row.get("Networks")),
+        "size": _text(row.get("Size")),
+        "health": _health_from_status(_text(row.get("Status"))),
     } for row in parse_json_lines(text)]
+
+
+# 📌 Status 文字列からヘルス状態を取り出す
+def _health_from_status(status: str) -> str:
+    lowered = status.casefold()
+    if "(healthy)" in lowered:
+        return "healthy"
+    if "(unhealthy)" in lowered:
+        return "unhealthy"
+    if "(health: starting)" in lowered:
+        return "starting"
+    return ""
 
 
 def parse_images(text: str) -> list[dict[str, Any]]:
@@ -173,11 +190,25 @@ def _stderr_summary(stderr: str) -> str:
 
 
 # 📌 既定 runner（subprocess、shell 不使用）
+def _docker_env() -> dict[str, str]:
+    """🔐 接続先をローカルソケットに固定する環境を返す。
+
+    DOCKER_HOST 等が Portal の環境に混入していても、認証なし
+    TCP のリモートデーモンへ繋がないよう取り除く。
+    """
+    env = dict(os.environ)
+    for name in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_TLS",
+                 "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
+        env.pop(name, None)
+    return env
+
+
 def _default_runner(argv: list[str],
                     timeout: float) -> tuple[int, str, str]:
     proc = subprocess.run(argv, capture_output=True, text=True,
                           encoding="utf-8", errors="replace",
-                          timeout=timeout, check=False)
+                          timeout=timeout, check=False,
+                          env=_docker_env())
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
@@ -212,6 +243,9 @@ class DockerClient:
         self.allow_actions = bool(cfg.get("allow_actions", False))
         command = cfg.get("command", "docker")
         command = command.strip() if isinstance(command, str) else ""
+        if any(ch in command for ch in ";|&<>$`\n\r"):
+            raise ValueError(
+                "docker.command にシェル記号は使えません")
         self.command = command or "docker"
         self.timeout_seconds = _timeout_seconds(
             cfg.get("timeout_seconds", _DEFAULT_TIMEOUT_SECONDS))
@@ -304,7 +338,9 @@ class DockerClient:
         return _inspect_summary(data[0])
 
     # 📝 ログ取得
-    def logs(self, ref: str, tail: int = 200) -> dict[str, Any]:
+    def logs(self, ref: str, tail: int = 200,
+             timestamps: bool = False,
+             since: str = "") -> dict[str, Any]:
         if isinstance(tail, bool):
             tail = 200
         try:
@@ -312,9 +348,17 @@ class DockerClient:
         except (TypeError, ValueError):
             tail = 200
         tail = max(1, min(tail, _LOG_MAX_LINES))
-        stdout, stderr = self._run(
-            [self.command, "logs", "--tail", str(tail), "--",
-             self._require_ref(ref)])
+        argv = [self.command, "logs", "--tail", str(tail)]
+        if timestamps:
+            argv.append("--timestamps")
+        if since:
+            # 🧪 相対期間（10m / 1h 等）だけを受け付ける
+            if not re.fullmatch(r"[0-9]{1,6}[smhd]", str(since)):
+                raise DockerError(
+                    400, "since は 10m / 1h のような相対期間にしてください")
+            argv.extend(["--since", str(since)])
+        argv.extend(["--", self._require_ref(ref)])
+        stdout, stderr = self._run(argv)
         # ⚠️ コンテナの標準エラー出力もログとして結合する
         combined = stdout
         if stderr:
@@ -337,6 +381,30 @@ class DockerClient:
         # ⚙️ -- でオプション解釈を止める（参照も検証済み）
         self._run([self.command, action, "--", ref])
         return {"ok": True, "message": f"{ref} を {action} しました"}
+
+    # 📌 状態まとめ（未稼働理由と件数を UI へ返す）
+    def status(self) -> dict[str, Any]:
+        info = self.available()
+        result: dict[str, Any] = {
+            "enabled": self.enabled,
+            "allow_actions": self.allow_actions,
+            "available": info["available"],
+            "version": info["version"],
+            "error": info["error"],
+            "containers": None,
+            "running": None,
+        }
+        if self.enabled and info["available"]:
+            try:
+                rows = self.containers()
+                result["containers"] = len(rows)
+                result["running"] = sum(
+                    1 for r in rows
+                    if r["state"].casefold() == "running")
+            except DockerError as exc:
+                result["available"] = False
+                result["error"] = str(exc)
+        return result
 
     # 🧪 利用可否確認（doctor 用、例外を投げない）
     def available(self) -> dict[str, Any]:
@@ -403,6 +471,16 @@ def _inspect_summary(item: dict[str, Any]) -> dict[str, Any]:
             "finished_at": _text(state.get("FinishedAt")),
         },
         "restart_count": _int(item.get("RestartCount")),
+        "health": _text((state.get("Health") or {}).get("Status"))
+        if isinstance(state.get("Health"), dict) else "",
+        "restart_policy": _text(
+            (host_config.get("RestartPolicy") or {}).get("Name"))
+        if isinstance(host_config.get("RestartPolicy"), dict) else "",
+        "memory_limit_bytes": _int(host_config.get("Memory")),
+        "cpu_limit": _int(host_config.get("NanoCpus")),
+        "user": _text(config.get("User")),
+        "working_dir": _text(config.get("WorkingDir")),
+        "platform": _text(item.get("Platform")),
         "ports": _inspect_ports(ports_source),
         "mounts": _inspect_mounts(item.get("Mounts")),
         "networks": sorted(networks) if isinstance(networks, dict)

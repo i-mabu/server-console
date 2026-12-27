@@ -11,6 +11,8 @@ import hmac
 import json
 import mimetypes
 import os
+import pwd
+import socket
 import re
 import threading
 import time
@@ -134,16 +136,35 @@ class PortalApp:
         self._docker_info_lock = threading.Lock()
 
     def features(self) -> dict[str, Any]:
-        """追加機能の有効状態（実パス等の詳細は含めない）。"""
+        """追加機能の有効状態と、画面説明に必要な最小限の詳細。"""
         files_cfg = self.cfg.get("files", {})
+        terminal_cfg = self.cfg.get("terminal", {})
+        try:
+            user = pwd.getpwuid(os.getuid()).pw_name
+        except (KeyError, OSError):
+            user = str(os.getuid())
         return {
+            "password_set": bool(self.cfg.get("password_hash")),
             "terminal": {
-                "enabled": bool(self.cfg.get("terminal", {})
-                                .get("enabled")),
+                "enabled": bool(terminal_cfg.get("enabled")),
+                "shell": str(terminal_cfg.get("shell", "/bin/sh")),
+                "cwd": str(terminal_cfg.get("cwd", "") or os.getcwd()),
+                "user": user,
+                "is_root": os.getuid() == 0,
+                "host": socket.gethostname(),
+                "idle_timeout_seconds": terminal_cfg.get(
+                    "idle_timeout_seconds", 900),
+                "max_lifetime_seconds": terminal_cfg.get(
+                    "max_lifetime_seconds", 14400),
+                "max_sessions": terminal_cfg.get("max_sessions", 2),
             },
             "files": {
                 "enabled": bool(files_cfg.get("enabled")),
                 "allow_write": bool(files_cfg.get("allow_write")),
+                "max_upload_bytes": files_cfg.get(
+                    "max_upload_bytes", 10 * 1024 * 1024),
+                "max_edit_bytes": files_cfg.get(
+                    "max_edit_bytes", 1024 * 1024),
                 "roots": self.files.roots_info()
                 if files_cfg.get("enabled") else [],
             },
@@ -708,6 +729,15 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                                  query: dict[str, list[str]]) -> None:
             if not self._require_feature("terminal"):
                 return
+            if path == "/api/v1/terminal/sessions":
+                try:
+                    self._json(200, {"sessions":
+                                     app.terminal.list_sessions(
+                                         self._owner())})
+                except TerminalError as exc:
+                    self._json(exc.status, {"error": "terminal",
+                                            "message": str(exc)})
+                return
             parts = path.strip("/").split("/")
             # 🌐 /api/v1/terminal/sessions/<id>/output
             if len(parts) == 6 and parts[3] == "sessions" \
@@ -760,6 +790,33 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                     app.audit({"event": "files_read", "root": root_id,
                                "path": rel, "client": self._client()})
                     self._json(200, result)
+                elif path == "/api/v1/files/search":
+                    result = app.files.search(
+                        root_id, rel, q("q"),
+                        show_hidden=q("show_hidden") == "1")
+                    app.audit({"event": "files_search",
+                               "root": root_id, "path": rel,
+                               "count": len(result["results"]),
+                               "client": self._client()})
+                    self._json(200, result)
+                elif path == "/api/v1/files/tail":
+                    try:
+                        tail_bytes = int(q("bytes", "65536"))
+                    except ValueError:
+                        tail_bytes = 65536
+                    result = app.files.read_tail(
+                        root_id, rel, tail_bytes)
+                    app.audit({"event": "files_tail", "root": root_id,
+                               "path": rel, "client": self._client()})
+                    self._json(200, result)
+                elif path == "/api/v1/files/preview":
+                    target, filename, size, ctype = \
+                        app.files.preview_target(root_id, rel)
+                    app.audit({"event": "files_preview",
+                               "root": root_id, "path": rel,
+                               "size": size, "client": self._client()})
+                    self._send_file(target, filename, size,
+                                    inline=True, content_type=ctype)
                 elif path == "/api/v1/files/download":
                     target, filename, size = app.files.download_target(
                         root_id, rel)
@@ -774,15 +831,23 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                                         "message": str(exc)})
 
         def _send_file(self, target: Path, filename: str,
-                       size: int) -> None:
-            content_type = mimetypes.guess_type(filename)[0] \
+                       size: int, inline: bool = False,
+                       content_type: str = "") -> None:
+            content_type = content_type or \
+                mimetypes.guess_type(filename)[0] \
                 or "application/octet-stream"
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(size))
+            disposition = "inline" if inline else "attachment"
             self.send_header(
                 "Content-Disposition",
-                "attachment; filename*=UTF-8''" + quote(filename))
+                disposition + "; filename*=UTF-8''" + quote(filename))
+            if inline:
+                # 🖼️ プレビュー画像からのスクリプト実行を防ぐ
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'none'; sandbox")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -798,6 +863,14 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
         # 📌 Docker（GET）
         def _handle_docker_get(self, path: str,
                                query: dict[str, list[str]]) -> None:
+            # 📌 状態だけは無効時もセッション必須で返す（説明表示用）
+            if path == "/api/v1/docker/status":
+                if not self._session():
+                    self._json(401, {"error": "unauthorized",
+                                     "message": "ログインが必要です"})
+                    return
+                self._json(200, app.docker.status())
+                return
             if not self._require_feature("docker"):
                 return
             try:
@@ -826,7 +899,11 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                             tail = int(query.get("tail", ["200"])[0])
                         except ValueError:
                             tail = 200
-                        self._json(200, app.docker.logs(ref, tail))
+                        self._json(200, app.docker.logs(
+                            ref, tail,
+                            timestamps=query.get(
+                                "timestamps", [""])[0] == "1",
+                            since=query.get("since", [""])[0]))
                     else:
                         self._json(404, {"error": "not_found"})
                 else:
@@ -944,8 +1021,9 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 return
             if not self._require_csrf():
                 return
-            # 🔐 セッション作成だけ再認証必須（入力等は対象外）
-            if path == "/api/v1/terminal/sessions" \
+            # 🔐 セッション作成と再接続は再認証必須（入力等は対象外）
+            if (path == "/api/v1/terminal/sessions"
+                    or path.endswith("/attach")) \
                     and not self._require_reauth():
                 return
             payload = self._json_body()
@@ -966,6 +1044,13 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 if len(parts) == 6 and parts[3] == "sessions":
                     session_id = unquote(parts[4])
                     sub = parts[5]
+                    if sub == "attach":
+                        result = app.terminal.attach(owner, session_id)
+                        app.audit({"event": "terminal_attach",
+                                   "session": session_id[:8],
+                                   "client": self._client()})
+                        self._json(200, result)
+                        return
                     if sub == "input":
                         data = str(payload.get("data", ""))
                         app.terminal.write(owner, session_id,
@@ -1023,10 +1108,17 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                         overwrite=payload.get("overwrite") is True)
                 elif path == "/api/v1/files/mkdir":
                     result = app.files.mkdir(root_id, rel)
+                elif path == "/api/v1/files/copy":
+                    result = app.files.copy(
+                        root_id, rel, str(payload.get("new_path", "")))
                 elif path == "/api/v1/files/rename":
                     result = app.files.rename(
                         root_id, rel, str(payload.get("new_path", "")))
                 elif path == "/api/v1/files/delete":
+                    # 🔐 完全削除だけ再認証必須（ゴミ箱移動は対象外）
+                    if payload.get("permanent") is True \
+                            and not self._require_reauth():
+                        return
                     if payload.get("confirm") is not True:
                         self._json(400, {
                             "error": "confirm_required",
@@ -1092,6 +1184,9 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             if not self._require_feature("docker"):
                 return
             if not self._require_csrf():
+                return
+            # 🔐 コンテナ操作は再認証必須
+            if not self._require_reauth():
                 return
             payload = self._json_body()
             if payload is None:

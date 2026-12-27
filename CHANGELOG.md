@@ -11,7 +11,11 @@
 - ServerPortal: サービス設定に `{unit, expected = "running"|"stopped", label}` 形式を追加（従来の文字列形式も可）。意図的停止は分けて表示し、Portalからの起動を拒否。serverportal自身とtailscaled停止も拒否。
 - ServerPortal: 監査ログ表示API `GET /api/v1/audit`（セッション必須）とGuardイベント履歴のUI表示、公開IPマスク切替（既定マスク）、更新確認 `GET /api/v1/update-check`（`portal.update_check_repo` 設定時のみ、6時間キャッシュ）を追加。HTTPS経由（X-Forwarded-Proto）ではCookieにSecureを自動付与し、HTTP時は注意表示。
 - ServerGuard: チェック種別 `apt_updates`（更新件数・再起動要否、キャッシュ付き）と `public_ports`（許可外の公開待ち受け検知）を追加。`http` はリダイレクト非追従化、`file_age` に `max_age_hours` と `status_prefix`、`file_size` に `path_glob` と単体上限を追加。bool等の型検証の穴を修正。
-- 既存設定ファイルはそのまま使えます（新規項目はすべて任意）。電源・ターミナルは再認証が追加で必要になります。
+- ServerPortal: ターミナルにセッション一覧・再接続（再認証必須）・残り時間表示・画面コピー/クリア・文字サイズ・全画面・特殊キー・通信エラー時の自動再試行を追加。開始前に実行ユーザー/ホスト/シェル/初期ディレクトリを表示し、未接続時は操作を無効化。
+- ServerPortal: ファイルに再帰検索・画像プレビュー（形式確認＋CSP）・大きいファイルの末尾表示・コピー・複数/ドラッグ＆ドロップアップロード・選択削除・完全削除時の再認証を追加。一覧に実パス・件数・所有者・中身件数・相対日時を表示。
+- ServerPortal: Dockerに状態API（無効時もデーモン状態と有効化手順を表示）・稼働時間/ネットワーク/health表示・絞り込み・ログ行数/時刻切替を追加し、コンテナ操作を再認証必須化。接続先はローカルソケットに固定（DOCKER_HOST等を無視）。
+- ServerPortal: 警告バナーに根拠（期間最大と現在値、公開ポートのGuard許可判定）を表示し、作業タブでは1行表示＋閉じるボタンを追加。電源カードを下部の折りたたみへ移し、Guardのok行を折りたたみ表示に変更。
+- 既存設定ファイルはそのまま使えます（新規項目はすべて任意）。電源・ターミナル・Docker操作・完全削除は再認証が追加で必要になります。
 
 
 - 依存関係の不安定化を防ぐ機構をそろえた（第三者依存なしの前提をCI検査 `scripts/check_dependencies.py` で固定、DependabotのActionsをminor/patchグループ化・major分離へ統一、更新・戻し手順の文書化）。本番反映は含まない
