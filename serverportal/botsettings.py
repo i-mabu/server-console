@@ -33,9 +33,94 @@ class SettingsError(Exception):
 
 # 📌 フィールド定義ヘルパー
 def _f(key: str, label: str, type_: str, source: str,
-       editable: bool = True, note: str = "") -> dict[str, Any]:
+       editable: bool = True, note: str = "",
+       group: str = "") -> dict[str, Any]:
     return {"key": key, "label": label, "type": type_,
-            "source": source, "editable": editable, "note": note}
+            "source": source, "editable": editable, "note": note,
+            "group": group}
+
+
+# 📌 影縫ログ種別の表示名（kagenui.saba の選択肢と合わせる）
+LOG_KIND_LABELS = {
+    "message_edit": "メッセージ編集",
+    "message_delete": "メッセージ削除",
+    "member_join": "メンバー参加",
+    "member_leave": "メンバー退出",
+    "role_update": "ロール変更",
+    "autorole_refused": "自動ロール付与の拒否",
+    "voice": "VCログ（共通）",
+    "voice_join": "VCログ（全体・入室のみ）",
+    "voice_leave": "VCログ（全体・退出のみ）",
+    "voice_move": "VC移動",
+    "voice_category": "VCカテゴリー別",
+    "voice_category_join": "VCカテゴリー別（入室）",
+    "voice_category_leave": "VCカテゴリー別（退出）",
+    "voice_channel": "VCチャンネル別",
+    "thread": "スレッド作成（全体）",
+    "thread_category": "スレッド作成（カテゴリー別）",
+    "invite_join": "招待経由の参加",
+    "invite_leave": "招待経由の退出",
+    "invite_create": "招待リンク作成",
+    "blacklist_add": "ブラックリスト追加",
+    "blacklist_remove": "ブラックリスト解除",
+    "sticky_set": "固定メッセージ設定",
+    "sticky_remove": "固定メッセージ解除",
+}
+# 💡 対象IDなしで設定できる基本種別（未設定一覧の対象）
+LOG_BASE_KINDS = (
+    "message_edit", "message_delete", "member_join", "member_leave",
+    "role_update", "autorole_refused", "voice", "voice_join",
+    "voice_leave", "thread", "invite_join", "invite_leave",
+    "invite_create", "blacklist_add", "blacklist_remove",
+    "sticky_set", "sticky_remove",
+)
+# 📌 ログ設定のグループ（表示と一括操作の単位）
+LOG_GROUPS = (
+    ("basic", "基本種別"),
+    ("thread_category", "スレッド作成（カテゴリー別）"),
+    ("voice_category_join", "VCカテゴリー別（入室）"),
+    ("voice_category_leave", "VCカテゴリー別（退出）"),
+    ("voice_category", "VCカテゴリー別（共通）"),
+    ("voice_channel", "VCチャンネル別"),
+    ("other", "その他・旧形式"),
+)
+
+
+# 📌 ログ設定キーのグループ判定
+def log_group_of(key: str) -> str:
+    prefix = key.split(":", 1)[0]
+    if ":" in key and prefix in dict(LOG_GROUPS):
+        return prefix
+    if ":" not in key and not key.endswith("_target"):
+        return "basic"
+    return "other"
+
+
+# 📌 ログ設定の要約（件数・宛先別件数・未設定の基本種別）
+def log_channels_summary(value: Any) -> dict[str, Any]:
+    channels = value if isinstance(value, dict) else {}
+    groups = []
+    for group_key, label in LOG_GROUPS:
+        keys = sorted(k for k in channels
+                      if log_group_of(str(k)) == group_key)
+        if keys:
+            groups.append({"key": group_key, "label": label,
+                           "count": len(keys), "keys": keys})
+    destinations: dict[str, int] = {}
+    for item in channels.values():
+        destinations[str(item)] = destinations.get(str(item), 0) + 1
+    unset = [kind for kind in LOG_BASE_KINDS if kind not in channels]
+    return {
+        "total": len(channels),
+        "groups": groups,
+        "destinations": [
+            {"id": dest, "count": count}
+            for dest, count in sorted(
+                destinations.items(), key=lambda pair: -pair[1])],
+        "unset": unset,
+        "unset_labels": [LOG_KIND_LABELS[kind] for kind in unset],
+        "labels": LOG_KIND_LABELS,
+    }
 
 
 # 📌 Bot 別プロファイル（実ストア・実 env に存在する項目だけ）
@@ -61,7 +146,11 @@ def profile_for(unit: str) -> dict[str, Any] | None:
     if unit == "nightcalm-sabalang@kagenui.service":
         return {"kind": "sabalang", "fields": [
             _f("log_channels", "ログ送信先（種別別・カテゴリー別）",
-               "dict_id", "store"),
+               "log_channels", "store",
+               note="グループ単位・選択範囲へ一括適用できます。"
+                    "行を削除するとその種別は未設定（送信なし）"
+                    "になります",
+               group="ログ"),
             _f("welcome_channel_id", "入室通知チャンネルID", "id",
                "store"),
             _f("welcome_message", "入室メッセージ", "text", "store"),
@@ -110,37 +199,41 @@ def profile_for(unit: str) -> dict[str, Any] | None:
                 "mabusaba-bot.service", "strelitzia-bot.service",
                 "ryuseigun-bot.service", "shumi-bot.service"):
         return {"kind": "sabalang", "fields": [
-            _f("XP_ENABLED", "XP 有効/無効", "flag", "env"),
-            _f("MODERATION_ENABLED", "モデレーション有効/無効",
-               "flag", "env"),
-            _f("LOG_MESSAGE_CONTENT", "本文記録 有効/無効", "flag",
-               "env", note="空欄=ログ非公開なら既定ON"),
-            _f("STICKY_ENABLED", "固定ボードのスティッキー有効/無効",
-               "flag", "env"),
-            _f("VC_TIME_ENABLED", "VC時間記録 有効/無効", "flag", "env"),
-            _f("LOG_CHANNEL_ID", "ログチャンネルID", "id", "env"),
+            _f("LOG_CHANNEL_ID", "ログチャンネルID", "id", "env",
+               group="ログ"),
             _f("VC_NOTICE_CHANNEL_ID", "VC通知チャンネルID", "id",
-               "env"),
+               "env", group="ログ"),
+            _f("LOG_MESSAGE_CONTENT", "本文記録 有効/無効", "flag",
+               "env", note="空欄=ログ非公開なら既定ON",
+               group="ログ"),
+            _f("XP_ENABLED", "XP 有効/無効", "flag", "env",
+               group="機能スイッチ"),
+            _f("MODERATION_ENABLED", "モデレーション有効/無効",
+               "flag", "env", group="機能スイッチ"),
+            _f("STICKY_ENABLED", "固定ボードのスティッキー有効/無効",
+               "flag", "env", group="機能スイッチ"),
+            _f("VC_TIME_ENABLED", "VC時間記録 有効/無効", "flag",
+               "env", group="機能スイッチ"),
             _f("WELCOME_CHANNEL_ID", "ようこそチャンネルID", "id",
-               "env"),
+               "env", group="チャンネル"),
             _f("PANEL_CHANNEL_ID", "パネル投稿チャンネルID", "id",
-               "env"),
+               "env", group="チャンネル"),
             _f("welcome_enabled", "ようこそメッセージ有効",
-               "bool", "store"),
+               "bool", "store", group="ようこそ・自動付与"),
             _f("welcome_message", "ようこそメッセージ本文", "text",
-               "store"),
+               "store", group="ようこそ・自動付与"),
             _f("autorole_ids", "自動付与ロールID（カンマ区切り）",
-               "id_list", "store"),
+               "id_list", "store", group="ようこそ・自動付与"),
             _f("board_welcome_channel", "固定ボード: ようこそ"
-               "チャンネルID", "id", "store"),
+               "チャンネルID", "id", "store", group="固定ボード"),
             _f("board_rules_channel", "固定ボード: ルール"
-               "チャンネルID", "id", "store"),
+               "チャンネルID", "id", "store", group="固定ボード"),
             _f("board_intro_channel", "固定ボード: 自己紹介"
-               "チャンネルID", "id", "store"),
+               "チャンネルID", "id", "store", group="固定ボード"),
             _f("board_roles_channel", "固定ボード: ロール"
-               "チャンネルID", "id", "store"),
+               "チャンネルID", "id", "store", group="固定ボード"),
             _f("panel_channel_id", "ロールパネル チャンネルID",
-               "id", "store"),
+               "id", "store", group="固定ボード"),
         ]}
     if unit == "sabanpu.service":
         return {"kind": "sabanpu", "fields": []}
@@ -419,6 +512,24 @@ def validate_value(field: dict[str, Any], value: Any) -> Any:
                                     "ではありません")
             result[key] = item
         return result
+    if type_ == "log_channels":
+        if not isinstance(value, dict) or len(value) > 300:
+            raise SettingsError(f"{label}: 形式が不正です")
+        result = {}
+        for key, item in value.items():
+            key = str(key).strip()
+            item = str(item or "").strip()
+            # 💡 基本種別・対象つき（種別:対象ID）・旧形式
+            # （種別_target）だけを許可する
+            if not re.match(
+                    r"^[a-z][a-z0-9_]*(:\d{15,20}|_target)?$", key):
+                raise SettingsError(f"{label}: キーが不正です"
+                                    f"（{key[:40]}）")
+            if not _ID_RE.match(item):
+                raise SettingsError(f"{label}: {key} の値がID形式"
+                                    "ではありません")
+            result[key] = item
+        return result
     if type_ == "dict_text":
         if not isinstance(value, dict) or len(value) > 500:
             raise SettingsError(f"{label}: 形式が不正です")
@@ -542,6 +653,8 @@ def get_settings(unit: str) -> dict[str, Any] | None:
                 value, (dict, list)) else 0
         else:
             item["value"] = value
+        if field["type"] == "log_channels":
+            item["summary"] = log_channels_summary(value)
         fields.append(item)
     note = profile.get("note", "")
     if warnings:

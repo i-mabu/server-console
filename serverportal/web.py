@@ -660,6 +660,15 @@ nav.tabs button[aria-selected="true"]{background:linear-gradient(135deg,#6366f1,
 .setting-field input[type="text"],.setting-field select,.setting-field textarea{width:100%;margin-top:.45rem}
 .dict-row{margin:.45rem 0}
 .dict-row input{flex:1;min-width:150px}
+.setting-group-title{grid-column:1/-1;margin:.4rem 0 -.2rem;font-size:.95rem}
+.log-group{border:1px solid var(--line);border-radius:12px;padding:.55rem .7rem;margin:.6rem 0;background:color-mix(in srgb,var(--surface-2) 55%,var(--surface))}
+.log-group summary{cursor:pointer;font-weight:700}
+.log-group .dict-row{align-items:center}
+.log-row-label{min-width:210px;flex:1}
+.log-row-label code{display:block;color:var(--muted);font-size:.78rem;overflow-wrap:anywhere}
+.log-bulk{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.55rem 0}
+.log-bulk input[type="text"]{flex:1;min-width:170px;width:auto;margin-top:0}
+.log-summary{margin:.45rem 0;line-height:1.6}
 .log-toolbar{position:sticky;top:76px;z-index:8}
 .log-view{border-radius:14px;background:#0b1017;color:#dbe7f3;border-color:#26313d;padding:.9rem 1rem;line-height:1.55}
 @media (max-width:900px){.detail-kpis{grid-template-columns:repeat(2,1fr)}.settings-grid{grid-template-columns:1fr}.log-toolbar{top:64px}}
@@ -2715,6 +2724,163 @@ function dictRowsHtml(field) {
   });
   return rows;
 }
+
+// 🤖 ログ送信先のグループ表示（一括適用・未設定一覧つき）
+function logChannelsHtml(field) {
+  const value = field.value || {};
+  const summary = field.summary || {};
+  const labels = summary.labels || {};
+  let html = '<p class="log-summary">設定済み <strong>' +
+    (summary.total || 0) + '件</strong> / 宛先 ' +
+    ((summary.destinations || []).length) + '種類';
+  if ((summary.destinations || []).length) {
+    html += '（' + summary.destinations.map(function (d) {
+      return esc(d.id) + ': ' + d.count + '件';
+    }).join('、') + '）';
+  }
+  html += '<br>未設定の基本種別: ' +
+    ((summary.unset_labels || []).length
+      ? esc(summary.unset_labels.join('、')) : 'なし') + '</p>';
+  html += '<div class="log-bulk"><input type="text" ' +
+    'class="log-filter" placeholder="種別・対象IDで絞り込み">' +
+    '<input type="text" class="log-bulk-dest" ' +
+    'placeholder="一括適用する宛先チャンネルID">' +
+    '<button class="sub log-bulk-apply" type="button">' +
+    '選択中へ適用</button>' +
+    '<button class="sub log-bulk-clear" type="button">' +
+    '選択中を解除</button></div>';
+  html += '<div class="dict-rows">';
+  (summary.groups || []).forEach(function (group) {
+    html += '<details class="log-group" data-group="' +
+      esc(group.key) + '"' +
+      (group.key === 'basic' ? ' open' : '') + '>' +
+      '<summary>' + esc(group.label) + '（' + group.count +
+      '件）</summary>' +
+      '<div class="log-bulk">' +
+      '<label><input type="checkbox" class="log-group-all"> ' +
+      'グループ全選択</label>' +
+      '<input type="text" class="log-group-dest" ' +
+      'placeholder="グループ全件の宛先チャンネルID">' +
+      '<button class="sub log-group-apply" type="button">' +
+      'グループ全件へ適用</button>' +
+      '<button class="sub log-group-clear" type="button">' +
+      'グループ全件を解除</button></div>';
+    group.keys.forEach(function (key) {
+      const prefix = key.split(':')[0];
+      const label = labels[prefix] || prefix;
+      html += '<div class="row dict-row log-row" data-search="' +
+        esc((key + ' ' + label).toLowerCase()) + '">' +
+        '<input type="checkbox" class="log-check">' +
+        '<span class="log-row-label">' + esc(label) +
+        '<code>' + esc(key) + '</code></span>' +
+        '<input type="text" class="dict-key" value="' + esc(key) +
+        '" hidden>' +
+        '<input type="text" class="dict-value" value="' +
+        esc(value[key] || '') + '" size="24" ' +
+        'placeholder="宛先チャンネルID">' +
+        '<button class="sub dict-remove" type="button">解除</button>' +
+        '</div>';
+    });
+    html += '</details>';
+  });
+  html += '</div>';
+  return html;
+}
+function bindLogChannels(wrap) {
+  const filter = wrap.querySelector('.log-filter');
+  if (filter) {
+    filter.addEventListener('input', function () {
+      const q = filter.value.trim().toLowerCase();
+      wrap.querySelectorAll('.log-row').forEach(function (row) {
+        row.style.display = !q ||
+          row.dataset.search.indexOf(q) >= 0 ? '' : 'none';
+      });
+      if (q) {
+        wrap.querySelectorAll('.log-group').forEach(function (g) {
+          g.open = true;
+        });
+      }
+    });
+  }
+  function selectedRows(scope) {
+    return Array.from(scope.querySelectorAll('.log-row')).filter(
+      function (row) {
+        const check = row.querySelector('.log-check');
+        return check && check.checked && row.style.display !== 'none';
+      });
+  }
+  const bulkApply = wrap.querySelector('.log-bulk-apply');
+  if (bulkApply) {
+    bulkApply.addEventListener('click', function () {
+      const dest = wrap.querySelector('.log-bulk-dest').value.trim();
+      if (!/^\\d{15,20}$/.test(dest)) {
+        showToast('宛先は15〜20桁のチャンネルIDで入力してください',
+          'ng');
+        return;
+      }
+      const rows = selectedRows(wrap);
+      if (!rows.length) {
+        showToast('適用先が選択されていません', 'ng');
+        return;
+      }
+      rows.forEach(function (row) {
+        row.querySelector('.dict-value').value = dest;
+      });
+      showToast(rows.length + '件へ宛先を入力しました。' +
+        '保存ボタンで反映します', 'ok');
+    });
+  }
+  const bulkClear = wrap.querySelector('.log-bulk-clear');
+  if (bulkClear) {
+    bulkClear.addEventListener('click', function () {
+      const rows = selectedRows(wrap);
+      if (!rows.length) {
+        showToast('解除先が選択されていません', 'ng');
+        return;
+      }
+      if (!confirm(rows.length + '件を解除（未設定）にします。' +
+          '保存するまで反映されません。よろしいですか？')) return;
+      rows.forEach(function (row) { row.remove(); });
+    });
+  }
+  wrap.querySelectorAll('.log-group').forEach(function (group) {
+    const all = group.querySelector('.log-group-all');
+    if (all) {
+      all.addEventListener('change', function () {
+        group.querySelectorAll('.log-check').forEach(function (c) {
+          c.checked = all.checked;
+        });
+      });
+    }
+    const apply = group.querySelector('.log-group-apply');
+    if (apply) {
+      apply.addEventListener('click', function () {
+        const dest = group.querySelector('.log-group-dest')
+          .value.trim();
+        if (!/^\\d{15,20}$/.test(dest)) {
+          showToast('宛先は15〜20桁のチャンネルIDで入力して' +
+            'ください', 'ng');
+          return;
+        }
+        const rows = group.querySelectorAll('.log-row');
+        rows.forEach(function (row) {
+          row.querySelector('.dict-value').value = dest;
+        });
+        showToast(rows.length + '件へ宛先を入力しました。' +
+          '保存ボタンで反映します', 'ok');
+      });
+    }
+    const clear = group.querySelector('.log-group-clear');
+    if (clear) {
+      clear.addEventListener('click', function () {
+        const rows = group.querySelectorAll('.log-row');
+        if (!confirm(rows.length + '件を解除（未設定）にします。' +
+            '保存するまで反映されません。よろしいですか？')) return;
+        rows.forEach(function (row) { row.remove(); });
+      });
+    }
+  });
+}
 function renderBotSettings(data, settings) {
   const box = document.getElementById("bot-settings");
   let html = "";
@@ -2728,7 +2894,13 @@ function renderBotSettings(data, settings) {
         esc(settings.env_path) + "</code>" : "") + "</p>";
   }
   html += '<div class="settings-grid">';
+  let lastGroup = "";
   (settings.fields || []).forEach(function (field, index) {
+    if (field.group && field.group !== lastGroup) {
+      html += '<h5 class="setting-group-title">' +
+        esc(field.group) + '</h5>';
+      lastGroup = field.group;
+    }
     html += '<div class="setting-field" data-index="' + index + '">' +
       "<label><strong>" + esc(field.label) + "</strong>" +
       (field.note ? ' <span class="muted">（' + esc(field.note) +
@@ -2755,6 +2927,10 @@ function renderBotSettings(data, settings) {
               (String(field.value || "") === pair[0]
                 ? " selected" : "") + ">" + pair[1] + "</option>";
           }).join("") + "</select>";
+    } else if (field.type === "log_channels") {
+      html += logChannelsHtml(field) +
+        '<button class="sub dict-add" type="button">' +
+        "行を追加</button>";
     } else if (field.type.indexOf("dict_") === 0) {
       html += '<div class="dict-rows">' + dictRowsHtml(field) +
         '</div><button class="sub dict-add" type="button">' +
@@ -2795,7 +2971,9 @@ function renderBotSettings(data, settings) {
   box.innerHTML = html;
   box.querySelectorAll(".dict-add").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const wrap = btn.parentElement.querySelector(".dict-rows");
+      const wrap = btn.parentElement.querySelector(
+        '.log-group[data-group="basic"]') ||
+        btn.parentElement.querySelector(".dict-rows");
       const field = settings.fields[
         Number(btn.closest(".setting-field").dataset.index)];
       const row = document.createElement("div");
@@ -2807,14 +2985,19 @@ function renderBotSettings(data, settings) {
           '<input type="text" class="dict-name" size="28" ' +
           'placeholder="チャンネル名">' +
           '<button class="sub dict-remove" type="button">削除</button>'
-        : '<input type="text" class="dict-key" size="40">' +
-          '<input type="text" class="dict-value" size="30">' +
+        : '<input type="text" class="dict-key" size="40" ' +
+          'placeholder="種別 または 種別:対象ID">' +
+          '<input type="text" class="dict-value" size="30" ' +
+          'placeholder="宛先チャンネルID">' +
           '<button class="sub dict-remove" type="button">削除</button>';
       wrap.appendChild(row);
       bindDictRemove(row);
     });
   });
   box.querySelectorAll(".dict-row").forEach(bindDictRemove);
+  box.querySelectorAll(".setting-field").forEach(function (wrap) {
+    if (wrap.querySelector(".log-filter")) bindLogChannels(wrap);
+  });
   const save = document.getElementById("bot-settings-save");
   if (save) {
     save.addEventListener("click", function () {
@@ -2830,7 +3013,8 @@ function collectSettingValue(field, wrap) {
   if (field.type === "bool") {
     return wrap.querySelector(".setting-input").checked;
   }
-  if (field.type.indexOf("dict_") === 0) {
+  if (field.type.indexOf("dict_") === 0 ||
+      field.type === "log_channels") {
     const result = {};
     wrap.querySelectorAll(".dict-row").forEach(function (row) {
       const key = row.querySelector(".dict-key").value.trim();
@@ -2852,7 +3036,6 @@ function collectSettingValue(field, wrap) {
 async function saveBotSettings(data, settings) {
   const box = document.getElementById("bot-settings");
   const changes = {};
-  html += '<div class="settings-grid">';
   (settings.fields || []).forEach(function (field, index) {
     if (!field.editable) return;
     const wrap = box.querySelector(
