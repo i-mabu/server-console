@@ -529,6 +529,16 @@ def service_status(unit: str) -> dict[str, Any]:
     }
 
 
+# 💡 systemd-run の一時ユニット（run-u123.service 等）は作業の残骸で
+# 常駐サービスの障害ではないため、failed 警告の対象から外す
+_TRANSIENT_UNIT = re.compile(r"^run-[a-z]?\d+\.(service|scope)$")
+
+
+def is_transient_unit(unit: str) -> bool:
+    """systemd-run 由来の一時ユニット名かどうかを返す。"""
+    return bool(_TRANSIENT_UNIT.match(unit))
+
+
 def failed_units() -> list[str]:
     code, out = _run_argv(
         ["systemctl", "--failed", "--no-pager", "--plain",
@@ -538,7 +548,7 @@ def failed_units() -> list[str]:
     units = []
     for line in out.splitlines():
         parts = line.split()
-        if parts:
+        if parts and not is_transient_unit(parts[0]):
             units.append(parts[0])
     return units[:50]
 
@@ -557,6 +567,8 @@ def parse_failed_units_by_type(text: str) -> dict[str, list[str]]:
         if parts and parts[0] == "●":
             parts = parts[1:]
         if not parts or "." not in parts[0]:
+            continue
+        if is_transient_unit(parts[0]):
             continue
         bucket = by_type.setdefault(unit_type(parts[0]), [])
         if parts[0] not in bucket and len(bucket) < 50:

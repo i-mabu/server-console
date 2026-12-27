@@ -148,8 +148,12 @@ def history_stats(
         # ⚠️ 期間中のピークが 80% 以上なら警告
         "memory_warn": bool(memory_max is not None
                             and memory_max >= 80),
+        # 💡 swap は起動直後の 0 から通常使用分まで増えるのが正常なため、
+        # 現在値が一定水準（20%）以上か、急増（15pt以上）のときだけ警告する
         "swap_rising": bool(swap_delta is not None
-                            and swap_delta >= 5),
+                            and swap_last is not None
+                            and ((swap_delta >= 5 and swap_last >= 20)
+                                 or swap_delta >= 15)),
     }
 
 
