@@ -146,8 +146,8 @@ background:var(--surface);box-shadow:var(--shadow);font-size:.93rem}
 .banner::before{flex:none;width:1.45rem;height:1.45rem;border-radius:50%;
 display:grid;place-items:center;font-size:.85rem;font-weight:800;
 background:var(--surface-3);color:var(--muted);content:"i"}
-.banner.compact{padding:.35rem .7rem;font-size:.82rem;
-white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.banner.compact{padding:.35rem .7rem;font-size:.82rem}
+.banner>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .banner .banner-close{margin-left:auto;flex:none}
 button.danger{color:var(--ng);border-color:var(--ng)}
 .banner.ok{background:var(--ok-soft);border-color:transparent;
@@ -351,6 +351,10 @@ margin:.7rem 0 0}
 padding:1.1rem;text-align:center;color:var(--muted);font-size:.9rem;
 background:var(--surface-2)}
 .state-box{border-radius:10px;padding:.9rem 1rem;font-size:.92rem}
+.docker-disabled{text-align:left}
+.docker-disabled ol{margin:.4rem 0 .8rem;padding-left:1.5rem}
+.docker-disabled li{margin:.3rem 0;line-height:1.55}
+.docker-disabled pre{text-align:left}
 .state-box.warn{background:var(--warn-soft);color:var(--warn)}
 .state-box.ng{background:var(--ng-soft);color:var(--ng)}
 .loading{display:flex;align-items:center;gap:.6rem;color:var(--muted);
@@ -398,6 +402,7 @@ button.file-name:hover{background:var(--accent-soft)}
 border-radius:12px;padding:.8rem .9rem;font-family:var(--mono);
 font-size:.84rem;line-height:1.4;height:440px;overflow:auto;
 white-space:pre;outline:none;box-shadow:inset 0 2px 14px rgba(0,0,0,.45)}
+.term.idle{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}
 .term:focus{box-shadow:inset 0 2px 14px rgba(0,0,0,.45),
 0 0 0 3px var(--accent-soft);border-color:var(--accent)}
 .term-input{margin-top:.7rem}
@@ -1969,7 +1974,9 @@ function renderBotDetail(data) {
     '<button class="sub" type="button" id="bot-log-reload">' +
     "再読込</button>" +
     '<button class="sub" type="button" id="bot-log-copy">' +
-    "コピー</button></div>" +
+    "コピー</button>" +
+    '<button class="sub" type="button" id="bot-log-latest">' +
+    "最新へ</button></div>" +
     '<pre id="bot-logs" class="log-view">読み込み中…</pre>';
   box.innerHTML = html;
   document.getElementById("bot-back")
@@ -1999,6 +2006,11 @@ function renderBotDetail(data) {
         botLogTimer = setInterval(loadBotLogs, 5000);
       }
     });
+  document.getElementById("bot-log-latest")
+    .addEventListener("click", function () {
+      const logPre = document.getElementById("bot-logs");
+      logPre.scrollTop = logPre.scrollHeight;
+    });
   document.getElementById("bot-log-copy")
     .addEventListener("click", function () {
       const text = document.getElementById("bot-logs").textContent;
@@ -2020,7 +2032,9 @@ async function loadBotLogs() {
     const data = await api(url);
     pre.textContent = (data.lines || []).join("\\n") ||
       "（該当するログがありません）";
-    pre.scrollTop = pre.scrollHeight;
+    requestAnimationFrame(function () {
+      pre.scrollTop = pre.scrollHeight;
+    });
   } catch (e) {
     pre.textContent = "ログを取得できませんでした。";
   }
@@ -2577,7 +2591,7 @@ function initTerminal() {
     '<button type="button" class="sub" id="term-fullscreen">全画面</button>' +
     '<span class="muted" id="term-status">未接続。開始後に画面をクリックして入力できます。</span></div>' +
     '<div class="row" id="term-sessions"></div>' +
-    '<div class="term" id="term-screen" tabindex="0" role="textbox" aria-label="ターミナル画面">' +
+    '<div class="term idle" id="term-screen" tabindex="0" role="textbox" aria-label="ターミナル画面">' +
     "未接続です。「セッション開始」を押すと、ここにシェルが開きます。" +
     "既存セッションがある場合は上の一覧から再接続できます。</div>" +
     '<div class="term-keys" aria-label="特殊キー">' +
@@ -3140,6 +3154,7 @@ function termFeed(text) {
 function renderTerminal() {
   const el = document.getElementById("term-screen");
   if (!el) return;
+  el.classList.remove("idle");
   el.innerHTML = termLines.map(function (line) {
     let html = "", current = null;
     line.forEach(function (cell) {
@@ -3231,7 +3246,7 @@ function renderFileActions() {
     '<button type="button" class="sub" id="file-mkdir">フォルダ作成</button>' +
     '<button type="button" class="sub" id="file-new">新規テキスト</button>' +
     '<label class="muted">アップロード <input type="file" id="file-upload" multiple></label>' +
-    '<button type="button" class="sub" id="file-bulk-delete">選択を削除</button>' +
+    '<button type="button" class="sub danger" id="file-bulk-delete">選択を削除</button>' +
     '<span class="muted" id="file-upload-status"></span>';
   document.getElementById("file-mkdir").addEventListener("click",
     async function () {
@@ -3367,6 +3382,8 @@ async function loadFiles() {
 }
 function renderCrumbs() {
   const parts = filePath ? filePath.split("/") : [];
+  const root = (features.files.roots || [])[fileRoot] || {};
+  const fullPath = (root.path || "") + (filePath ? "/" + filePath : "");
   let html = '<button type="button" class="sub" data-crumb="">ルート</button>';
   let acc = "";
   parts.forEach(function (part) {
@@ -3374,6 +3391,8 @@ function renderCrumbs() {
     html += " / " + '<button type="button" class="sub" data-crumb="' +
       esc(acc) + '">' + esc(part) + "</button>";
   });
+  html += ' <span class="muted">現在地: <code>' + esc(fullPath) +
+    "</code></span>";
   const box = document.getElementById("file-crumbs");
   box.innerHTML = html;
   box.querySelectorAll("[data-crumb]").forEach(function (btn) {
@@ -3621,7 +3640,7 @@ async function renderDockerDisabled() {
         (info.error || "理由不明") + "）。";
   } catch (e) { statusText = "状態を取得できませんでした。"; }
   if (box) {
-    box.innerHTML = '<div class="empty"><p><strong>' +
+    box.innerHTML = '<div class="empty docker-disabled"><p><strong>' +
       "コンテナ機能は無効です。</strong></p><p>" + esc(statusText) +
       "</p><p>管理者パスワード: " +
       (features.password_set ? "設定済み" : "未設定（有効化には必須）") +
@@ -3655,10 +3674,19 @@ function initDocker() {
     '<span class="muted" id="docker-status"></span></div>' +
     '<div id="docker-banner"></div>' +
     '<div id="docker-containers"></div><div id="docker-detail"></div>' +
-    "<h3>イメージ</h3>" + '<div class="scroll" id="docker-images"></div>' +
+    "<h3>イメージ</h3>" + '<div class="scroll" id="docker-images">' +
+    '<p class="empty">なし</p></div>' +
     "<h3>ボリューム / ネットワーク</h3>" +
-    '<div class="scroll" id="docker-volumes"></div>' +
-    '<div class="scroll" id="docker-networks"></div>';
+    '<div class="scroll" id="docker-volumes">' +
+    '<p class="empty">なし</p></div>' +
+    '<div class="scroll" id="docker-networks">' +
+    '<p class="empty">なし</p></div>';
+  if (!features.docker.enabled) {
+    ["docker-reload", "docker-filter", "docker-running-only",
+     "docker-log-tail", "docker-log-ts"].forEach(function (id) {
+      document.getElementById(id).disabled = true;
+    });
+  }
   document.getElementById("docker-reload").addEventListener("click",
     loadDocker);
   document.getElementById("docker-filter").addEventListener("input",
@@ -3813,30 +3841,36 @@ async function loadDockerLists() {
   try {
     const images = await api("/api/v1/docker/images");
     document.getElementById("docker-images").innerHTML =
-      "<table><thead><tr><th scope=col>リポジトリ</th><th scope=col>タグ</th>" +
+      (images.images || []).length
+      ? "<table><thead><tr><th scope=col>リポジトリ</th><th scope=col>タグ</th>" +
       "<th scope=col>サイズ</th><th scope=col>作成日時</th></tr></thead><tbody>" +
       (images.images || []).map(function (im) {
         return "<tr><td>" + esc(im.repository) + "</td><td>" +
           esc(im.tag) + "</td><td>" + esc(im.size) + "</td><td>" +
           esc(im.created_at) + "</td></tr>";
-      }).join("") + "</tbody></table>";
+      }).join("") + "</tbody></table>"
+      : '<p class="empty">なし</p>';
   } catch (e) { /* 💡 コンテナ側でエラー表示済み */ }
   try {
     const volumes = await api("/api/v1/docker/volumes");
     document.getElementById("docker-volumes").innerHTML =
-      "<table><thead><tr><th scope=col>ボリューム</th><th scope=col>ドライバ</th>" +
+      (volumes.volumes || []).length
+      ? "<table><thead><tr><th scope=col>ボリューム</th><th scope=col>ドライバ</th>" +
       "</tr></thead><tbody>" + (volumes.volumes || []).map(function (v) {
         return "<tr><td>" + esc(v.name) + "</td><td>" + esc(v.driver) +
           "</td></tr>";
-      }).join("") + "</tbody></table>";
+      }).join("") + "</tbody></table>"
+      : '<p class="empty">なし</p>';
     const networks = await api("/api/v1/docker/networks");
     document.getElementById("docker-networks").innerHTML =
-      "<table><thead><tr><th scope=col>ネットワーク</th><th scope=col>ドライバ</th>" +
+      (networks.networks || []).length
+      ? "<table><thead><tr><th scope=col>ネットワーク</th><th scope=col>ドライバ</th>" +
       "<th scope=col>スコープ</th></tr></thead><tbody>" +
       (networks.networks || []).map(function (n) {
         return "<tr><td>" + esc(n.name) + "</td><td>" + esc(n.driver) +
           "</td><td>" + esc(n.scope) + "</td></tr>";
-      }).join("") + "</tbody></table>";
+      }).join("") + "</tbody></table>"
+      : '<p class="empty">なし</p>';
   } catch (e) { /* 💡 同上 */ }
 }
 let autoRefresh = true;
