@@ -447,6 +447,90 @@ nav.tabs button svg{display:none}
 .term{height:330px;font-size:.76rem;padding:.65rem}
 canvas{height:160px}
 thead th,tbody td{padding:.5rem .55rem}}
+
+/*
+ * 🎨 UI一新（2026-12-27）
+ */
+:root{--accent:#4f46e5;--accent-strong:#4338ca;--accent-soft:#e6e6fb;
+--accent-2:#0d9488;--radius:18px;--radius-s:11px;
+--bg:#e8ebf3;--surface:#ffffff;--surface-2:#f3f5fb;--surface-3:#e6eaf4;
+--line:#d5dbe9;--info-soft:#e6e6fb;--chart-cpu:#4f46e5}
+@media (prefers-color-scheme:dark){
+:root:not([data-theme="light"]){--accent:#818cf8;--accent-strong:#a5b4fc;
+--accent-soft:#23264d;--accent-2:#2dd4bf;--bg:#0a0e1a;--surface:#131a2c;
+--surface-2:#182136;--surface-3:#202a45;--line:#2a3552;
+--info-soft:#23264d;--chart-cpu:#818cf8}}
+:root[data-theme="dark"]{--accent:#818cf8;--accent-strong:#a5b4fc;
+--accent-soft:#23264d;--accent-2:#2dd4bf;--bg:#0a0e1a;--surface:#131a2c;
+--surface-2:#182136;--surface-3:#202a45;--line:#2a3552;
+--info-soft:#23264d;--chart-cpu:#818cf8}
+body{background:
+radial-gradient(900px 420px at 85% -120px,var(--accent-soft),transparent 65%),
+radial-gradient(700px 380px at -10% 0,var(--ok-soft),transparent 60%),
+var(--bg);background-attachment:fixed}
+header{background:linear-gradient(100deg,#141b34,#1e2a52 55%,#123f4a);
+color:#eef1fb;border-bottom:0;box-shadow:0 6px 24px rgba(10,16,40,.28)}
+header .host-sub{color:#aebadd}
+header .updated{color:#8fa0c4}
+header button.sub{background:rgba(255,255,255,.08);color:#e6ebfa;
+border-color:rgba(255,255,255,.22)}
+header button.sub:hover{background:rgba(255,255,255,.18);
+border-color:rgba(255,255,255,.4)}
+.brand-mark{background:linear-gradient(140deg,#6366f1,#0d9488);
+border-radius:12px}
+button{background:linear-gradient(135deg,var(--accent),var(--accent-strong));
+border-radius:var(--radius-s)}
+button:hover{filter:brightness(1.08);background:linear-gradient(135deg,
+var(--accent),var(--accent-strong))}
+button.sub{background:var(--surface);color:var(--accent)}
+button.sub:hover{background:var(--accent-soft);filter:none}
+button.danger{background:var(--surface);color:var(--ng)}
+button.danger:hover{background:var(--ng-soft);filter:none}
+.card{border-radius:var(--radius);padding:1.15rem 1.2rem}
+.section-head h2{display:flex;align-items:center;gap:.55rem;
+font-size:1.02rem}
+.section-head h2::before{content:"";width:.32rem;height:1.05rem;
+border-radius:99px;background:linear-gradient(180deg,var(--accent),
+var(--accent-2));flex:none}
+.banner{border-left:6px solid var(--accent);border-radius:var(--radius)}
+.banner.ok{border-left-color:var(--ok)}
+.banner.warn{border-left-color:var(--warn)}
+.banner.ng{border-left-color:var(--ng)}
+.metric{position:relative;overflow:hidden}
+.metric::after{content:"";position:absolute;inset:0 0 auto 0;height:4px;
+background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+.metric.level-warn::after{background:var(--warn)}
+.metric.level-ng::after{background:var(--ng)}
+.metric.level-none::after{background:var(--line)}
+.metric .value{font-size:2.15rem;letter-spacing:-.01em}
+nav.tabs{border-radius:16px;padding:.45rem;gap:.4rem}
+nav.tabs button{border-radius:12px;font-weight:650}
+nav.tabs button[aria-selected="true"]{
+background:linear-gradient(135deg,var(--accent),var(--accent-2));
+box-shadow:0 6px 16px rgba(79,70,229,.35)}
+thead th{background:var(--surface-3)}
+tbody tr:hover{background:var(--accent-soft)}
+.scroll{border-radius:14px}
+.toolbar{border-radius:14px}
+.term{border-radius:16px}
+@media (min-width:1024px){
+main{max-width:1380px;grid-template-columns:212px minmax(0,1fr);
+align-items:start}
+main>.banner,main>.fetch-errors,main>.small-note{grid-column:1/-1}
+nav.tabs{grid-column:1;grid-row:5/span 8;flex-direction:column;
+position:sticky;top:86px;padding:.6rem}
+nav.tabs button{justify-content:flex-start;padding:.62rem .8rem;
+min-height:48px;font-size:.95rem}
+nav.tabs button svg{width:19px;height:19px}
+main>.panel{grid-column:2}}
+@media (max-width:760px){
+main{padding-bottom:104px}
+nav.tabs{position:fixed;left:.55rem;right:.55rem;bottom:.55rem;z-index:40;
+box-shadow:var(--shadow-pop)}
+nav.tabs button{flex-direction:column;gap:.12rem;font-size:.72rem;
+padding:.4rem .1rem;min-height:54px}
+nav.tabs button svg{display:block;width:20px;height:20px}
+.metric .value{font-size:1.65rem}}
 </style>
 </head>
 <body>
@@ -1557,13 +1641,18 @@ function renderBanner(summary, services, power, failures) {
   const notes = [];
   if (publicPorts.length) {
     const guardChecks = guard.checks || {};
+    // 💡 チェック名は public-ports / public_ports のどちらでも拾う
     const portCheck = Object.keys(guardChecks).filter(function (name) {
-      return name.indexOf("public_ports") >= 0;
+      return /public[-_]ports/.test(name);
     }).map(function (name) { return guardChecks[name]; })[0];
-    const label = "公開ポート " + publicPorts.length + " 件（" +
-      publicPorts.map(function (p) {
-        return p.protocol + "/" + p.port;
-      }).join(", ") + "）";
+    // 💡 IPv4/IPv6 の同一ポートは1件にまとめる（tcp6→tcp、udp6→udp）
+    const uniquePorts = [];
+    publicPorts.forEach(function (p) {
+      const item = p.protocol.replace(/6$/, "") + "/" + p.port;
+      if (uniquePorts.indexOf(item) < 0) uniquePorts.push(item);
+    });
+    const label = "公開ポート " + uniquePorts.length + " 件（" +
+      uniquePorts.join(", ") + "）";
     if (portCheck && portCheck.status === "ok") {
       notes.push(label + "はGuardの許可リスト内です");
     } else {
@@ -1581,9 +1670,10 @@ function renderBanner(summary, services, power, failures) {
       pct(currentMemory) + "）で80%を超えた時点があります");
   }
   if (historyStats.swap_rising) {
-    problems.push("swapは" + periodLabel + "で " +
+    problems.push("swapは現在 " + pct(historyStats.swap_last) +
+      "（" + periodLabel + "で " +
       (historyStats.swap_delta > 0 ? "+" : "") +
-      pct(historyStats.swap_delta) + " 増加傾向です");
+      pct(historyStats.swap_delta) + "）増加傾向です");
   }
   if (power && power.scheduled) {
     problems.push("電源予約中: " +
@@ -4051,6 +4141,27 @@ button.password-toggle{width:auto;margin-top:0;padding:.7rem .9rem;
 background:transparent;color:var(--accent);border:1px solid var(--line);
 font-size:.9rem;white-space:nowrap}
 button.password-toggle:hover{background:var(--accent-soft)}
+
+/* 🎨 UI一新（2026-12-27） */
+:root{--accent:#4f46e5;--accent-strong:#4338ca;--accent-soft:#e6e6fb;
+--bg:#e8ebf3;--radius:20px}
+@media (prefers-color-scheme:dark){
+:root:not([data-theme="light"]){--accent:#818cf8;--accent-strong:#a5b4fc;
+--accent-soft:#23264d;--bg:#0a0e1a;--surface:#131a2c;--surface-2:#182136;
+--line:#2a3552}}
+:root[data-theme="dark"]{--accent:#818cf8;--accent-strong:#a5b4fc;
+--accent-soft:#23264d;--bg:#0a0e1a;--surface:#131a2c;--surface-2:#182136;
+--line:#2a3552}
+body{background:
+radial-gradient(800px 420px at 85% -100px,var(--accent-soft),transparent 65%),
+radial-gradient(600px 360px at 0% 110%,var(--accent-soft),transparent 60%),
+var(--bg)}
+.card{border-radius:var(--radius);padding:2rem 1.9rem}
+.brand-mark{background:linear-gradient(140deg,#6366f1,#0d9488);
+width:46px;height:46px;border-radius:14px}
+button[type="submit"]{background:linear-gradient(135deg,var(--accent),
+var(--accent-strong));border-radius:12px}
+input{border-radius:12px}
 </style>
 </head>
 <body>

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- ServerPortal: UIを一新。配色を藍〜青緑のグラデーション基調へ変え、ヘッダーを濃紺グラデーションに、デスクトップは左側の縦ナビゲーション、スマホは下部の固定ナビゲーションへ変更。カード・メトリクス・バナー・テーブル・ログイン画面の見た目を統一し、ダーク/ライト両対応を維持。機能・再認証・監査・自動ロールバックは従来どおり。
 - ServerPortal: Bot管理の関連Guardチェックが短縮名（`unit-nightcalm-<名前>`）や待ち受けチェック（VOICEVOX・llama・lolbot）に一致せず「関連するGuardチェックはありません」と出る問題を修正。pm2卒業後のsystemd版Bot（invite-tracker・logbot・suzushiro・lolbot・VOICEVOX・llama）の設定プロファイルを追加し、env書き込みを所有者・権限を保つ上書き方式へ変更。設定ファイルを読めない場合は空欄ではなく警告を表示する。
 
 ## 1.6.0
