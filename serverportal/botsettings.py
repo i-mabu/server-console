@@ -123,6 +123,39 @@ def log_channels_summary(value: Any) -> dict[str, Any]:
     }
 
 
+# 📌 一時VC設定の項目（影縫と身内/公開鯖Botで共通）
+def _vc_lobby_fields() -> list[dict[str, Any]]:
+    return [
+        _f("vc_lobbies", "一時VCロビー（ロビーVC→生成設定）",
+           "vc_lobbies", "store",
+           note="生成先カテゴリーIDは空欄も可。"
+                "行を削除するとそのロビーは未設定になります",
+           group="一時VC"),
+        _f("vc_temp_channels", "生成中の一時VC件数",
+           "readonly_count", "store", editable=False,
+           note="生成状態のため表示のみ", group="一時VC"),
+    ]
+
+
+# 📌 一時VC設定の表示用正規化（未変更でも差分扱いにならない形へ）
+def normalize_vc_lobbies(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    result: dict[str, Any] = {}
+    for key in sorted(value, key=lambda item: str(item)):
+        item = value[key]
+        if not isinstance(item, dict):
+            item = {}
+        mode = str(item.get("mode") or "username").strip()
+        result[str(key).strip()] = {
+            "category_id": str(item.get("category_id") or "").strip(),
+            "mode": mode if mode in ("username", "numbered")
+            else "username",
+            "base": str(item.get("base") or "").strip(),
+        }
+    return result
+
+
 # 📌 Bot 別プロファイル（実ストア・実 env に存在する項目だけ）
 def profile_for(unit: str) -> dict[str, Any] | None:
     if unit == "nightcalm-sabalang@seito.service":
@@ -164,7 +197,7 @@ def profile_for(unit: str) -> dict[str, Any] | None:
             _f("sticky_messages", "固定メッセージ", "readonly_count",
                "store", editable=False,
                note="本文記録は影縫に有効/無効設定がなく常時記録"),
-        ]}
+        ] + _vc_lobby_fields()}
     if unit == "nightcalm-sabalang@tsuyu.service":
         return {"kind": "sabalang", "fields": [
             _f("notify_channel_id", "問い合わせ通知先チャンネルID"
@@ -234,7 +267,7 @@ def profile_for(unit: str) -> dict[str, Any] | None:
                "チャンネルID", "id", "store", group="固定ボード"),
             _f("panel_channel_id", "ロールパネル チャンネルID",
                "id", "store", group="固定ボード"),
-        ]}
+        ] + _vc_lobby_fields()}
     if unit == "sabanpu.service":
         return {"kind": "sabanpu", "fields": []}
     if unit == "atlas-shadow.service":
@@ -530,6 +563,44 @@ def validate_value(field: dict[str, Any], value: Any) -> Any:
                                     "ではありません")
             result[key] = item
         return result
+    if type_ == "vc_lobbies":
+        if not isinstance(value, dict) or len(value) > 100:
+            raise SettingsError(f"{label}: 形式が不正です")
+        result = {}
+        for key, item in value.items():
+            key = str(key).strip()
+            if not _ID_RE.match(key):
+                raise SettingsError(f"{label}: ロビーVC IDがID形式"
+                                    f"ではありません（{key[:24]}）")
+            if not isinstance(item, dict):
+                raise SettingsError(f"{label}: {key} の設定形式が"
+                                    "不正です")
+            # 💡 未知キーは黙って落とさず拒否する（データ消失防止）
+            unknown = set(item) - {"category_id", "mode", "base"}
+            if unknown:
+                raise SettingsError(
+                    f"{label}: {key} に編集できない項目があります"
+                    f"（{sorted(unknown)[0][:24]}）")
+            category_id = str(item.get("category_id") or "").strip()
+            if category_id and not _ID_RE.match(category_id):
+                raise SettingsError(f"{label}: {key} の生成先"
+                                    "カテゴリーIDがID形式では"
+                                    "ありません")
+            mode = str(item.get("mode") or "username").strip().lower()
+            if mode not in ("username", "numbered"):
+                raise SettingsError(f"{label}: {key} の命名方式は"
+                                    "username / numbered の"
+                                    "いずれかにしてください")
+            base = str(item.get("base") or "").strip()
+            if len(base) > 80 or any(
+                    ord(char) < 0x20 or ord(char) == 0x7F
+                    for char in base):
+                raise SettingsError(f"{label}: {key} の基礎名は"
+                                    "80文字以内で、改行等の制御文字"
+                                    "を含めないでください")
+            result[key] = {"category_id": category_id, "mode": mode,
+                           "base": base}
+        return result
     if type_ == "dict_text":
         if not isinstance(value, dict) or len(value) > 500:
             raise SettingsError(f"{label}: 形式が不正です")
@@ -649,8 +720,15 @@ def get_settings(unit: str) -> dict[str, Any] | None:
         else:
             value = None
         if field["type"] == "readonly_count":
-            item["value"] = len(value) if isinstance(
-                value, (dict, list)) else 0
+            if isinstance(value, (dict, list)):
+                item["value"] = len(value)
+            elif isinstance(value, int) and not isinstance(
+                    value, bool):
+                item["value"] = value
+            else:
+                item["value"] = 0
+        elif field["type"] == "vc_lobbies":
+            item["value"] = normalize_vc_lobbies(value)
         else:
             item["value"] = value
         if field["type"] == "log_channels":

@@ -669,6 +669,11 @@ nav.tabs button[aria-selected="true"]{background:linear-gradient(135deg,#6366f1,
 .log-bulk{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.55rem 0}
 .log-bulk input[type="text"]{flex:1;min-width:170px;width:auto;margin-top:0}
 .log-summary{margin:.45rem 0;line-height:1.6}
+.dict-row select{flex:0 1 190px;min-width:150px;width:auto;margin-top:0}
+.vc-lobby-head{display:flex;flex-wrap:wrap;gap:.5rem;margin:.45rem 0 0;color:var(--muted);font-size:.82rem;font-weight:700}
+.vc-lobby-head span{flex:1;min-width:150px}
+.vc-lobby-head .vc-head-mode{flex:0 1 190px;min-width:150px}
+.vc-lobby-head .vc-head-action{flex:0 0 4.5rem;min-width:0}
 .log-toolbar{position:sticky;top:76px;z-index:8}
 .log-view{border-radius:14px;background:#0b1017;color:#dbe7f3;border-color:#26313d;padding:.9rem 1rem;line-height:1.55}
 @media (max-width:900px){.detail-kpis{grid-template-columns:repeat(2,1fr)}.settings-grid{grid-template-columns:1fr}.log-toolbar{top:64px}}
@@ -2786,6 +2791,48 @@ function logChannelsHtml(field) {
   html += '</div>';
   return html;
 }
+// 🤖 一時VCロビーの行編集（ロビーID・生成先・命名方式・基礎名）
+function vcLobbyRowHtml(key, item) {
+  item = item || {};
+  const mode = item.mode === "numbered" ? "numbered" : "username";
+  return '<div class="row dict-row vc-lobby-row">' +
+    '<input type="text" class="dict-key" value="' + esc(key || "") +
+    '" size="22" placeholder="ロビーVC ID" aria-label="ロビーVC ID">' +
+    '<input type="text" class="vc-category" value="' +
+    esc(item.category_id || "") + '" size="22" ' +
+    'placeholder="生成先カテゴリーID（空欄可）" ' +
+    'aria-label="生成先カテゴリーID">' +
+    '<select class="vc-mode" aria-label="命名方式">' +
+    '<option value="username"' +
+    (mode === "username" ? " selected" : "") +
+    '>ユーザー名方式</option>' +
+    '<option value="numbered"' +
+    (mode === "numbered" ? " selected" : "") +
+    '>採番方式</option></select>' +
+    '<input type="text" class="vc-base" value="' +
+    esc(item.base || "") + '" size="24" maxlength="80" ' +
+    'placeholder="基礎名（採番方式で使用）" aria-label="基礎名">' +
+    '<button class="sub dict-remove" type="button">削除</button>' +
+    "</div>";
+}
+function vcLobbiesHtml(field) {
+  const value = field.value || {};
+  const keys = Object.keys(value);
+  let html = '<p class="log-summary">設定済みロビー <strong>' +
+    keys.length + "件</strong></p>";
+  html += '<div class="vc-lobby-head" aria-hidden="true">' +
+    "<span>ロビーVC ID</span><span>生成先カテゴリーID</span>" +
+    '<span class="vc-head-mode">命名方式</span><span>基礎名</span>' +
+    '<span class="vc-head-action"></span></div>';
+  if (!keys.length) {
+    html += '<p class="muted vc-empty">ロビーは未設定です。' +
+      "「行を追加」から登録できます。</p>";
+  }
+  keys.forEach(function (key) {
+    html += vcLobbyRowHtml(key, value[key]);
+  });
+  return html;
+}
 function bindLogChannels(wrap) {
   const filter = wrap.querySelector('.log-filter');
   if (filter) {
@@ -2931,6 +2978,11 @@ function renderBotSettings(data, settings) {
       html += logChannelsHtml(field) +
         '<button class="sub dict-add" type="button">' +
         "行を追加</button>";
+    } else if (field.type === "vc_lobbies") {
+      html += '<div class="dict-rows vc-lobby-rows">' +
+        vcLobbiesHtml(field) +
+        '</div><button class="sub dict-add" type="button">' +
+        "行を追加</button>";
     } else if (field.type.indexOf("dict_") === 0) {
       html += '<div class="dict-rows">' + dictRowsHtml(field) +
         '</div><button class="sub dict-add" type="button">' +
@@ -2976,20 +3028,28 @@ function renderBotSettings(data, settings) {
         btn.parentElement.querySelector(".dict-rows");
       const field = settings.fields[
         Number(btn.closest(".setting-field").dataset.index)];
-      const row = document.createElement("div");
-      row.className = "row dict-row";
-      row.innerHTML = field.type === "dict_route"
-        ? '<input type="text" class="dict-key" size="28" ' +
-          'placeholder="ジャンル名"><input type="text" ' +
-          'class="dict-channel" size="22" placeholder="チャンネルID">' +
-          '<input type="text" class="dict-name" size="28" ' +
-          'placeholder="チャンネル名">' +
-          '<button class="sub dict-remove" type="button">削除</button>'
-        : '<input type="text" class="dict-key" size="40" ' +
-          'placeholder="種別 または 種別:対象ID">' +
-          '<input type="text" class="dict-value" size="30" ' +
-          'placeholder="宛先チャンネルID">' +
-          '<button class="sub dict-remove" type="button">削除</button>';
+      let row = document.createElement("div");
+      if (field.type === "vc_lobbies") {
+        const holder = document.createElement("div");
+        holder.innerHTML = vcLobbyRowHtml("", {});
+        row = holder.firstElementChild;
+        const empty = wrap.querySelector(".vc-empty");
+        if (empty) empty.remove();
+      } else {
+        row.className = "row dict-row";
+        row.innerHTML = field.type === "dict_route"
+          ? '<input type="text" class="dict-key" size="28" ' +
+            'placeholder="ジャンル名"><input type="text" ' +
+            'class="dict-channel" size="22" placeholder="チャンネルID">' +
+            '<input type="text" class="dict-name" size="28" ' +
+            'placeholder="チャンネル名">' +
+            '<button class="sub dict-remove" type="button">削除</button>'
+          : '<input type="text" class="dict-key" size="40" ' +
+            'placeholder="種別 または 種別:対象ID">' +
+            '<input type="text" class="dict-value" size="30" ' +
+            'placeholder="宛先チャンネルID">' +
+            '<button class="sub dict-remove" type="button">削除</button>';
+      }
       wrap.appendChild(row);
       bindDictRemove(row);
     });
@@ -3014,12 +3074,19 @@ function collectSettingValue(field, wrap) {
     return wrap.querySelector(".setting-input").checked;
   }
   if (field.type.indexOf("dict_") === 0 ||
-      field.type === "log_channels") {
+      field.type === "log_channels" ||
+      field.type === "vc_lobbies") {
     const result = {};
     wrap.querySelectorAll(".dict-row").forEach(function (row) {
       const key = row.querySelector(".dict-key").value.trim();
       if (!key) return;
-      if (field.type === "dict_route") {
+      if (field.type === "vc_lobbies") {
+        result[key] = {
+          category_id: row.querySelector(".vc-category")
+            .value.trim(),
+          mode: row.querySelector(".vc-mode").value,
+          base: row.querySelector(".vc-base").value.trim()};
+      } else if (field.type === "dict_route") {
         result[key] = {
           channel_id: row.querySelector(".dict-channel").value.trim(),
           channel_name: row.querySelector(".dict-name").value.trim()};
