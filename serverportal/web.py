@@ -492,10 +492,11 @@ font-size:1.02rem}
 .section-head h2::before{content:"";width:.32rem;height:1.05rem;
 border-radius:99px;background:linear-gradient(180deg,var(--accent),
 var(--accent-2));flex:none}
-.banner{border-left:6px solid var(--accent);border-radius:var(--radius)}
-.banner.ok{border-left-color:var(--ok)}
-.banner.warn{border-left-color:var(--warn)}
-.banner.ng{border-left-color:var(--ng)}
+.banner{border-radius:var(--radius);
+box-shadow:inset 6px 0 0 var(--accent),var(--shadow)}
+.banner.ok{box-shadow:inset 6px 0 0 var(--ok),var(--shadow)}
+.banner.warn{box-shadow:inset 6px 0 0 var(--warn),var(--shadow)}
+.banner.ng{box-shadow:inset 6px 0 0 var(--ng),var(--shadow)}
 .metric{position:relative;overflow:hidden}
 .metric::after{content:"";position:absolute;inset:0 0 auto 0;height:4px;
 background:linear-gradient(90deg,var(--accent),var(--accent-2))}
@@ -513,18 +514,37 @@ tbody tr:hover{background:var(--accent-soft)}
 .scroll{border-radius:14px}
 .toolbar{border-radius:14px}
 .term{border-radius:16px}
+/* 🧭 左ナビ＋右コンテンツの2カラム（上部から揃える） */
+main{max-width:1680px}
+.layout{display:grid;gap:1rem;align-items:start;min-width:0}
+.layout>.panel{min-width:0}
+.banner{padding-left:1.15rem}
+.banner::before{margin-top:.05rem}
+.overview-grid{gap:1.2rem 2rem}
+.overview-group dl{gap:.55rem}
+.overview-group .row-item{font-size:.93rem;gap:1rem}
+.feature-chips{justify-content:flex-start}
+#docker-containers table,#docker-images table,#docker-volumes table,
+#docker-networks table{min-width:0;table-layout:auto}
+#docker-containers th,#docker-containers td{white-space:normal;
+overflow-wrap:anywhere;padding:.5rem .5rem}
+#docker-containers td:last-child{white-space:nowrap}
+/* 🖱️ 内側スクロールはやめ、ページ全体スクロールに統一する */
+.scroll{max-height:none;overflow-x:auto;overflow-y:visible;
+overscroll-behavior:auto;scrollbar-width:thin}
+.log-view,pre,.term{overscroll-behavior:contain;scrollbar-width:thin}
+#file-list{max-height:none;overflow-x:auto;overflow-y:visible}
+#file-list table{min-width:0}
+#file-list th,#file-list td{white-space:normal;overflow-wrap:anywhere}
 @media (min-width:1024px){
-main{max-width:1380px;grid-template-columns:212px minmax(0,1fr);
-align-items:start}
-main>.banner,main>.fetch-errors,main>.small-note{grid-column:1/-1}
-nav.tabs{grid-column:1;grid-row:5/span 8;flex-direction:column;
-position:sticky;top:86px;padding:.6rem}
+.layout{grid-template-columns:224px minmax(0,1fr);gap:1.2rem}
+nav.tabs{flex-direction:column;position:sticky;top:86px;padding:.6rem}
 nav.tabs button{justify-content:flex-start;padding:.62rem .8rem;
 min-height:48px;font-size:.95rem}
-nav.tabs button svg{width:19px;height:19px}
-main>.panel{grid-column:2}}
+nav.tabs button svg{width:19px;height:19px}}
 @media (max-width:760px){
 main{padding-bottom:104px}
+.layout{display:block}
 nav.tabs{position:fixed;left:.55rem;right:.55rem;bottom:.55rem;z-index:40;
 box-shadow:var(--shadow-pop)}
 nav.tabs button{flex-direction:column;gap:.12rem;font-size:.72rem;
@@ -556,6 +576,7 @@ nav.tabs button svg{display:block;width:20px;height:20px}
 <p class="fetch-errors" id="fetch-errors" role="status" aria-live="polite" hidden></p>
 <p class="small-note" id="security-note" hidden></p>
 <p class="small-note" id="update-check" role="status" aria-live="polite"></p>
+<div class="layout">
 <nav class="tabs" role="tablist" aria-label="機能切替">
 <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>ダッシュボード</button>
 <button type="button" role="tab" data-tab="bots" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>Bot管理</button>
@@ -642,6 +663,7 @@ nav.tabs button svg{display:block;width:20px;height:20px}
 <div class="section-head"><h2>コンテナ（Docker）</h2><span class="section-note">閲覧と、設定で有効化したときだけの操作</span></div>
 <div id="docker-body"><p class="loading">読み込み中…</p></div>
 </section>
+</div>
 </div>
 <div class="modal-overlay" id="power-modal" hidden>
 <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="power-modal-title">

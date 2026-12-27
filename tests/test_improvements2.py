@@ -305,7 +305,7 @@ class HistoryBucketTest(unittest.TestCase):
                 store.record({
                     "time": now - 600 + i, "cpu_percent": 10.0,
                     "memory": {"percent": 95.0 if i == 300 else 50.0},
-                    "swap": {"percent": 15.0 + i / 60.0},
+                    "swap": {"percent": 35.0 + i / 30.0},
                     "disk": {"percent": 30.0}, "load": [0.5]})
             rows = store.query(hours=1, max_points=10)
             self.assertLessEqual(len(rows), 10)
@@ -651,7 +651,7 @@ class SecurityAndServicesApiTest(unittest.TestCase):
         fx = self.fx
         now = int(time.time())
         for i, (memory, swap) in enumerate(
-                ((50.0, 10.0), (90.0, 15.0), (60.0, 22.0))):
+                ((50.0, 30.0), (90.0, 38.0), (60.0, 45.0))):
             fx.app.history.record({
                 "time": now - 120 + i * 60, "cpu_percent": 1.0,
                 "memory": {"percent": memory},
@@ -662,9 +662,9 @@ class SecurityAndServicesApiTest(unittest.TestCase):
         stats = data["stats"]
         self.assertEqual(stats["memory_max"], 90.0)
         self.assertTrue(stats["memory_warn"])
-        self.assertEqual(stats["swap_first"], 10.0)
-        self.assertEqual(stats["swap_last"], 22.0)
-        self.assertEqual(stats["swap_delta"], 12.0)
+        self.assertEqual(stats["swap_first"], 30.0)
+        self.assertEqual(stats["swap_last"], 45.0)
+        self.assertEqual(stats["swap_delta"], 15.0)
         self.assertTrue(stats["swap_rising"])
 
 

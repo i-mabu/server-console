@@ -30,11 +30,14 @@ class WarningFixesTest(unittest.TestCase):
     def test_swap_rising_threshold(self):
         low = history_stats([{"swap": 0.0}, {"swap": 8.8}])
         self.assertFalse(low["swap_rising"])
-        high = history_stats([{"swap": 10.0}, {"swap": 25.0}])
+        # 💡 zram 前提の通常使用（2 割前後）では警告しない
+        normal = history_stats([{"swap": 0.0}, {"swap": 22.3}])
+        self.assertFalse(normal["swap_rising"])
+        high = history_stats([{"swap": 30.0}, {"swap": 45.0}])
         self.assertTrue(high["swap_rising"])
-        surge = history_stats([{"swap": 0.0}, {"swap": 16.0}])
+        surge = history_stats([{"swap": 0.0}, {"swap": 32.0}])
         self.assertTrue(surge["swap_rising"])
-        flat = history_stats([{"swap": 30.0}, {"swap": 31.0}])
+        flat = history_stats([{"swap": 45.0}, {"swap": 46.0}])
         self.assertFalse(flat["swap_rising"])
 
 

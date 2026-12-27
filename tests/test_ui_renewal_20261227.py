@@ -15,7 +15,7 @@ class UiRenewalTest(unittest.TestCase):
     # 💡 デスクトップは左ナビ、スマホは下部ナビになる
     def test_navigation_layout(self):
         self.assertIn("@media (min-width:1024px)", INDEX_HTML)
-        self.assertIn("grid-template-columns:212px", INDEX_HTML)
+        self.assertIn("grid-template-columns:224px", INDEX_HTML)
         self.assertIn("nav.tabs{position:fixed", INDEX_HTML)
 
     # 💡 ダーク・ライト両対応を維持する

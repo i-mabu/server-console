@@ -148,12 +148,13 @@ def history_stats(
         # ⚠️ 期間中のピークが 80% 以上なら警告
         "memory_warn": bool(memory_max is not None
                             and memory_max >= 80),
-        # 💡 swap は起動直後の 0 から通常使用分まで増えるのが正常なため、
-        # 現在値が一定水準（20%）以上か、急増（15pt以上）のときだけ警告する
+        # 💡 swap は zram 前提では通常使用でも 2 割前後まで増えるのが
+        # 正常なため、現在値 40% 以上で 10pt 以上増えた場合か、
+        # 30pt 以上の急増のときだけ警告する（Guard 閾値は 60%）
         "swap_rising": bool(swap_delta is not None
                             and swap_last is not None
-                            and ((swap_delta >= 5 and swap_last >= 20)
-                                 or swap_delta >= 15)),
+                            and ((swap_delta >= 10 and swap_last >= 40)
+                                 or swap_delta >= 30)),
     }
 
 
