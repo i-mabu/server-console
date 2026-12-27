@@ -13,7 +13,7 @@ from typing import Any
 CHECK_TYPES = {
     "systemd", "process", "tcp_connect", "tcp_listen", "http",
     "disk", "inode", "memory", "swap", "load", "cpu",
-    "file_size", "file_age", "command",
+    "file_size", "file_age", "command", "apt_updates", "public_ports",
 }
 ACTION_TYPES = {"systemd_restart", "pm2_restart", "truncate_file", "command"}
 NOTIFY_TYPES = {"generic", "discord", "slack"}
@@ -28,7 +28,10 @@ _KNOWN_CHECK_KEYS = {
     "name", "type", "unit", "pattern", "host", "port", "url",
     "expect_status", "keyword", "cert_warn_days", "path",
     "threshold_percent", "threshold_per_cpu", "sample_seconds",
-    "max_bytes", "max_age_seconds", "argv", "expect_exit_code",
+    "max_bytes", "max_age_seconds", "max_age_hours", "status_prefix",
+    "path_glob", "max_file_bytes", "threshold_count",
+    "fail_on_reboot_required", "cache_seconds", "allowed_ports",
+    "argv", "expect_exit_code",
     "timeout_seconds", "failure_threshold", "cooldown_seconds",
     "action",
 }
@@ -87,6 +90,10 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
     for key in sorted(set(guard) - _KNOWN_GUARD_KEYS):
         cfg["warnings"].append(
             f"未知の guard キーです: {key}（タイプミス確認）")
+    # 🔐 文字列 "false" や真偽値を黙って文字列化・真値化しない
+    _require(isinstance(guard.get("state_dir", "./serverguard-state"), str)
+             and guard.get("state_dir", "./serverguard-state"),
+             "guard.state_dir は空でない文字列にしてください")
     _require(isinstance(cfg["events_max_bytes"], int)
              and not isinstance(cfg["events_max_bytes"], bool)
              and cfg["events_max_bytes"] >= 0,
@@ -221,28 +228,68 @@ def _validate_check(index: int, check: Any,
                  and check.get("threshold_per_cpu", 2.0) > 0,
                  f"{where}.threshold_per_cpu は正の数値にしてください")
     elif ctype == "file_size":
-        _require(isinstance(check.get("path"), str) and check["path"],
-                 f"{where}.path が必要です")
+        has_path = isinstance(check.get("path"), str) and bool(check["path"])
+        has_glob = isinstance(check.get("path_glob"), str) \
+            and bool(check["path_glob"])
+        _require(has_path != has_glob,
+                 f"{where} には path か path_glob のどちらか一方を指定してください")
         _require(_is_number(check.get("max_bytes"))
                  and check["max_bytes"] >= 0,
-                 f"{where}.max_bytes（0 以上）が必要です")
+                 f"{where}.max_bytes（0 以上）が必要です"
+                 "（path_glob 時は合計上限）")
+        if "max_file_bytes" in check:
+            _require(has_glob and _is_number(check["max_file_bytes"])
+                     and check["max_file_bytes"] >= 0,
+                     f"{where}.max_file_bytes は path_glob 時のみ"
+                     "使える 0 以上の数値にしてください")
     elif ctype == "file_age":
         _require(isinstance(check.get("path"), str) and check["path"],
                  f"{where}.path が必要です")
-        _require(_is_number(check.get("max_age_seconds"))
-                 and check["max_age_seconds"] >= 0,
-                 f"{where}.max_age_seconds（0 以上）が必要です")
+        _require("max_age_hours" in check or "max_age_seconds" in check,
+                 f"{where}.max_age_hours（または max_age_seconds）が必要です")
+        for key in ("max_age_hours", "max_age_seconds"):
+            if key in check:
+                _require(_is_number(check[key]) and check[key] >= 0,
+                         f"{where}.{key} は 0 以上の数値にしてください")
+        if "status_prefix" in check:
+            _require(isinstance(check["status_prefix"], str)
+                     and 0 < len(check["status_prefix"]) <= 100,
+                     f"{where}.status_prefix は 1〜100 文字の文字列にしてください")
+    elif ctype == "apt_updates":
+        threshold = check.get("threshold_count", 0)
+        _require(isinstance(threshold, int)
+                 and not isinstance(threshold, bool) and threshold >= 0,
+                 f"{where}.threshold_count は 0 以上の整数にしてください")
+        # 🔐 文字列 "false" 等の非 bool を真値として扱わない
+        if "fail_on_reboot_required" in check:
+            _require(isinstance(check["fail_on_reboot_required"], bool),
+                     f"{where}.fail_on_reboot_required は"
+                     "true/false にしてください")
+        if "cache_seconds" in check:
+            _require(_is_number(check["cache_seconds"])
+                     and 0 <= check["cache_seconds"] <= 86400,
+                     f"{where}.cache_seconds は 0〜86400 の数値にしてください")
+    elif ctype == "public_ports":
+        allowed = check.get("allowed_ports")
+        _require(isinstance(allowed, list)
+                 and all(isinstance(p, int) and not isinstance(p, bool)
+                         and 1 <= p <= 65535 for p in allowed),
+                 f"{where}.allowed_ports は 1〜65535 の整数配列にしてください")
     elif ctype == "command":
         argv = check.get("argv")
         _require(isinstance(argv, list) and len(argv) > 0
                  and all(isinstance(a, str) for a in argv),
                  f"{where}.argv は文字列の配列にしてください（shell は使いません）")
+    if "path" in check:
+        _require(isinstance(check["path"], str) and check["path"],
+                 f"{where}.path は空でない文字列にしてください")
     if "timeout_seconds" in check:
         _require(_is_number(check["timeout_seconds"])
                  and check["timeout_seconds"] > 0,
                  f"{where}.timeout_seconds は正の数値にしてください")
     if "failure_threshold" in check:
         _require(isinstance(check["failure_threshold"], int)
+                 and not isinstance(check["failure_threshold"], bool)
                  and check["failure_threshold"] >= 1,
                  f"{where}.failure_threshold は 1 以上の整数にしてください")
     if "cooldown_seconds" in check:

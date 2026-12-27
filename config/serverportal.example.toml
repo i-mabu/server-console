@@ -15,6 +15,11 @@ session_ttl_seconds = 28800
 # 📌 サービス操作の許可（既定は無効、opt-in）
 allow_actions = false
 # 🎨 表示・操作対象サービス
+# 💡 Docker 移行済み Bot は container を付けると、状態・ログ・操作・
+# 設定保存後の再起動が Docker 経由になり、旧 systemd 版を起こして
+# 二重稼働にしません。例:
+# { unit = "example-bot.service", expected = "running",
+#   label = "example-bot", container = "example-bot" }
 services = ["example.service"]
 # 📁 ServerGuard 状態ディレクトリ（空なら連携なし）
 guard_state_dir = "/var/lib/serverguard"

@@ -4,6 +4,7 @@
 
 AI エージェント（Muse を含む）や外部 SaaS が無くても、自分でインストール・設定・更新・復旧・運用できる、独立したサーバー監視ツール群です。
 
+- Bot管理タブ: Botごとの状態・ログ・再認証付き操作と、ホワイトリスト方式の設定編集（バックアップ→再起動→反映確認→失敗時自動ロールバック）。Docker移行済みBotはサービス設定の `container` 指定で状態・ログ・操作・設定保存後の再起動がDocker経由になり、旧systemd版との二重稼働を防ぎます。
 - **ServerGuard**: 定期チェック、障害確定、対処（opt-in）、Webhook 通知を行う CLI ツール。単体で完結します。
 - **ServerPortal**: サーバー状態をブラウザで見るためのポータル。単体でも動き、ServerGuard の状態ファイルがあれば連携表示します。複数台のピア集約もできます。
 - 両者は互いに import 依存しません。連携は Guard の `state.json` / `events.jsonl` を Portal が読むだけです。
@@ -124,8 +125,10 @@ python3 -m serverguard history [--config PATH] [--limit N] [--json]
 | `swap` | swap 使用率 | `threshold_percent` |
 | `load` | load average（CPU 1 台あたり） | `threshold_per_cpu` |
 | `cpu` | CPU 使用率（サンプリング） | `threshold_percent`, `sample_seconds` |
-| `file_size` | ファイル／ログサイズ上限 | `path`, `max_bytes` |
-| `file_age` | ファイル更新経過（バックアップ鮮度等） | `path`, `max_age_seconds` |
+| `file_size` | ファイル／ログサイズ上限（glob合計可） | `path` または `path_glob`, `max_bytes`, `max_file_bytes` |
+| `file_age` | ファイル更新経過（バックアップ鮮度等） | `path`, `max_age_seconds` / `max_age_hours`, `status_prefix` |
+| `apt_updates` | apt更新件数・再起動要否（更新は実行しない） | `threshold_count`, `fail_on_reboot_required` |
+| `public_ports` | 許可外の公開待ち受けポート | `allowed_ports` |
 | `command` | 設定済み argv の終了コード（shell 不使用） | `argv`, `expect_exit_code` |
 
 各チェックには `failure_threshold`（連続失敗回数）、`cooldown_seconds`、`timeout_seconds` を個別指定できます。
@@ -182,10 +185,10 @@ python3 -m serverportal serve [--config PATH]
 
 - サーバー概要（ダッシュボード上部）: ホスト名、OS、カーネル、アーキテクチャ、仮想化、稼働時間・起動日時、タイムゾーン、CPU モデル・コア数、メモリ総量、ディスク総量・空き、パッケージ更新件数（キャッシュ参照のみ）と再起動要否、主要 IF の IP アドレス（仮想 IF は集約、MAC は出さない）、systemd / Docker / Guard / ピアの集計、バージョン、有効機能
 - CPU / メモリ / swap / disk / inode / load / uptime / ネットワーク累計
-- プロセス上位（メモリ順）、待ち受けポート
+- プロセス上位（メモリ順、systemdユニット付き）、待ち受けポート（bind範囲＝公開/tailnet/localhost/私設、プロセス、ユニット。公開ポートは警告表示）
 - 設定済み systemd サービスの状態、failed units、設定済みサービスの journal ログ
 - ServerGuard の状態・直近イベント（`guard_state_dir` 設定時）
-- SQLite 履歴サンプリングとグラフ（直近 24 時間）
+- SQLite 履歴サンプリングとグラフ（24時間/7日/30日、サーバー側集約）、メモリ/swap傾向警告、監査ログとGuardイベント履歴、公開IPマスク、任意の更新確認（`portal.update_check_repo`）
 - ピア Portal 集約（設定済み URL＋トークンのみ、並列取得・タイムアウト・リダイレクト追跡なし）
 - 画面上部に異常バナー（Guard 障害・ピア失敗・failed units）、自動更新の一時停止、Guard 状態の鮮度表示
 - ライト/ダークテーマ（OS 設定に追従、手動切替も可能で選択を保持）、メトリクスの閾値色、状態バッジ、レスポンシブ表示
@@ -194,7 +197,7 @@ python3 -m serverportal serve [--config PATH]
 
 - 既定バインドは `127.0.0.1`。パスワード未設定のままループバック以外へバインドする設定は **エラー**（fail-closed）。
 - パスワードは PBKDF2 ハッシュのみ保存。セッション Cookie は HttpOnly / SameSite=Lax。
-- CSRF トークン、ログイン試行制限（5 分間に 5 回）、セキュリティヘッダー付き。HTTPS 経由では `cookie_secure = true` を推奨します。
+- CSRF トークン、ログイン試行制限（5 分間に 5 回）、セキュリティヘッダー付き。HTTPS 経由では `cookie_secure = true` を推奨します（`X-Forwarded-Proto: https` でもSecureを自動付与）。電源コマンドとターミナル作成はパスワード再認証（5分間有効）が追加で必要です。
 - 設定の未知キーはタイプミス警告として表示されます（起動は止めません）。不正な `password_hash` 形式は起動前にエラーになります。
 - プロセスのコマンドライン表示では `--token` 等の秘密値らしき引数をマスクします。
 - ピア参照用 API トークンは環境変数（`api_token_env`）から読みます。
@@ -230,9 +233,9 @@ default_delay_minutes = 1
 max_delay_minutes = 1440
 ```
 
-- **ターミナル**: pty セッション（色・カーソル・リサイズ・Ctrl-C 等の制御文字、モバイル用入力欄）。ログインセッションに紐付き、アイドル／最大寿命で自動終了、Portal 終了時に子プロセスを残しません。⚠️ ログインした人に Portal 実行ユーザーと同等のシェルを渡します。root で Portal を動かしている場合は root シェルになります。信頼できるネットワーク内でのみ有効化してください。
-- **ファイルマネージャー**: 一覧・ダウンロード・テキスト閲覧/編集・アップロード・mkdir・rename・削除（ゴミ箱方式）。`roots` の外へはパス走査・symlink 経由でも出られません。書込は `allow_write` で分離しています。
-- **コンテナ（Docker）**: コンテナ一覧・詳細・ログ・stats、イメージ／ボリューム／ネットワーク一覧。操作は `allow_actions` 時の start / stop / restart のみで、イメージ削除・prune・pull・exec・run は実装していません。Docker 未導入／デーモン停止時は理由を表示します。`doctor` でも確認できます。
+- **ターミナル**: pty セッション（色・カーソル・リサイズ・Ctrl-C 等の制御文字、モバイル用入力欄、セッション一覧と再接続、残り時間表示）。ログインセッションに紐付き、アイドル／最大寿命で自動終了、Portal 終了時に子プロセスを残しません。⚠️ ログインした人に Portal 実行ユーザーと同等のシェルを渡します。root で Portal を動かしている場合は root シェルになります。信頼できるネットワーク内でのみ有効化してください。
+- **ファイルマネージャー**: 一覧・再帰検索・画像プレビュー・ダウンロード・テキスト閲覧/編集・末尾表示・複数アップロード・mkdir・rename・コピー・削除（ゴミ箱方式、完全削除は再認証）。`roots` の外へはパス走査・symlink 経由でも出られません。書込は `allow_write` で分離しています。
+- **コンテナ（Docker）**: 状態・コンテナ一覧（稼働時間/health付き）・詳細・ログ・stats、イメージ／ボリューム／ネットワーク一覧。操作は `allow_actions` 時の start / stop / restart のみ（再認証必須）で、イメージ削除・prune・pull・exec・run は実装していません。Docker 未導入／デーモン停止時は理由を表示します。`doctor` でも確認できます。
 
 - **電源コマンド**: ダッシュボードの「電源」セクションから再起動（`allow_shutdown` 時はシャットダウンも）の予約とキャンセルができます。遅延（即時〜指定分）と理由（壁通知に表示）を付けられ、実行前に対象ホスト名と遅延を示す確認モーダルでホスト名のタイプ入力が必須です。予約中は状態と残り時間が表示され、新規予約は拒否されます（キャンセルか置き換え確認）。⚠️ シャットダウン後は手元から起動できない場合があるため、再起動だけの有効化から始めることを推奨します。サスペンド／ハイバネートは VPS では復帰不能の恐れがあるため実装していません。
 

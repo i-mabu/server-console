@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import __version__
-from .metrics import is_virtual_interface
+from .metrics import is_virtual_interface, unit_type
 
 # 🧪 runner の型（テストでは差し替え可能）
 # 🧹 runner(argv, timeout) -> (終了コード, stdout) を返す
@@ -37,6 +37,10 @@ _UPDATES_TTL_SECONDS = 600.0
 _REBOOT_REQUIRED_PATHS = (
     "/var/run/reboot-required",
     "/run/reboot-required",
+)
+_REBOOT_PACKAGES_PATHS = (
+    "/var/run/reboot-required.pkgs",
+    "/run/reboot-required.pkgs",
 )
 
 
@@ -152,23 +156,67 @@ def parse_ip_addr_json(text: str) -> list[dict[str, Any]]:
 
 
 # 📌 systemd ユニット一覧の解析
-def parse_systemd_units(text: str) -> dict[str, Any]:
-    """``systemctl list-units`` の平文出力から件数を数える。"""
-    total = 0
-    running = 0
-    failed = 0
+def _systemd_unit_rows(
+        text: str) -> list[tuple[str, str, str]]:
+    """list-units 出力から (ユニット名, ACTIVE, SUB) を取り出す。"""
+    rows: list[tuple[str, str, str]] = []
     for line in text.splitlines():
         parts = line.split()
+        if parts and parts[0] == "●":
+            parts = parts[1:]
         # 📌 UNIT LOAD ACTIVE SUB DESCRIPTION...
         if len(parts) < 4 or "." not in parts[0]:
             continue
+        rows.append((parts[0], parts[2], parts[3]))
+    return rows
+
+
+def parse_systemd_units(text: str) -> dict[str, Any]:
+    """``systemctl list-units`` の平文出力から件数を数える。
+
+    従来フィールドの意味（service のみの件数）を保つため、
+    service 以外の種別はここでは数えない（種別別は
+    :func:`parse_systemd_units_by_type`）。
+    """
+    total = 0
+    running = 0
+    failed = 0
+    for unit, active, sub in _systemd_unit_rows(text):
+        if unit_type(unit) != "service":
+            continue
         total += 1
-        if parts[2] == "active" and parts[3] == "running":
+        if active == "active" and sub == "running":
             running += 1
-        if parts[2] == "failed" or parts[3] == "failed":
+        if active == "failed" or sub == "failed":
             failed += 1
     return {"total_units": total, "running_units": running,
             "failed_units": failed}
+
+
+def parse_systemd_units_by_type(text: str) -> dict[str, Any]:
+    """種別ごとの total/running/failed と failed ユニット一覧。
+
+    running は従来定義どおり ACTIVE=active かつ SUB=running。
+    """
+    by_type: dict[str, dict[str, int]] = {}
+    failed_by_type: dict[str, list[str]] = {}
+    for unit, active, sub in _systemd_unit_rows(text):
+        kind = unit_type(unit)
+        bucket = by_type.setdefault(
+            kind, {"total": 0, "active": 0, "running": 0,
+                   "failed": 0})
+        bucket["total"] += 1
+        if active == "active":
+            bucket["active"] += 1
+        if active == "active" and sub == "running":
+            bucket["running"] += 1
+        if active == "failed" or sub == "failed":
+            bucket["failed"] += 1
+            names = failed_by_type.setdefault(kind, [])
+            if unit not in names and len(names) < 50:
+                names.append(unit)
+    return {"by_type": by_type,
+            "failed_units_by_type": failed_by_type}
 
 
 # 📌 パッケージ更新件数の解析
@@ -193,6 +241,54 @@ def parse_dnf_check_update(text: str) -> int:
                 and not line.startswith(("Last metadata", "Obsoleting")):
             count += 1
     return count
+
+
+def parse_apt_packages(
+        text: str, limit: int = 50) -> list[dict[str, Any]]:
+    """``apt list --upgradable`` から名前と新バージョンを取り出す。"""
+    packages: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("Listing"):
+            continue
+        parts = line.split()
+        if len(parts) < 2 or "/" not in parts[0]:
+            continue
+        packages.append({"name": parts[0].split("/", 1)[0],
+                         "version": parts[1]})
+        if len(packages) >= limit:
+            break
+    return packages
+
+
+def parse_dnf_packages(
+        text: str, limit: int = 50) -> list[dict[str, Any]]:
+    """``dnf check-update`` から名前（とバージョン）を取り出す。"""
+    packages: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        if line.startswith("Obsoleting"):
+            break
+        parts = line.split()
+        if len(parts) >= 3 and "." in parts[0] \
+                and not line.startswith("Last metadata"):
+            # 💡 "pkg.x86_64" のアーキテクチャ接尾辞は落とす
+            name = parts[0].rsplit(".", 1)[0]
+            packages.append({"name": name, "version": parts[1]})
+            if len(packages) >= limit:
+                break
+    return packages
+
+
+def parse_reboot_packages(text: str) -> list[str]:
+    """reboot-required.pkgs（1 行 1 パッケージ名）を一覧にする。"""
+    names: list[str] = []
+    for line in text.splitlines():
+        name = line.strip()
+        if name and name not in names:
+            names.append(name)
+        if len(names) >= 200:
+            break
+    return names
 
 
 # 📌 タイムゾーン名の取得
@@ -270,37 +366,52 @@ class OverviewCollector:
 
     # 📌 準動的情報（systemd 件数）
     def _systemd(self) -> dict[str, Any]:
+        unavailable = {"available": False, "total_units": None,
+                       "running_units": None, "failed_units": None,
+                       "by_type": {}, "failed_units_by_type": {}}
         if not self._which("systemctl"):
-            return {"available": False, "total_units": None,
-                    "running_units": None, "failed_units": None}
+            return unavailable
+        # 💡 種別別集計のため全種別を取得する（従来件数は service のみ）
         code, out = self._runner(
             ["systemctl", "list-units", "--all", "--no-pager",
-             "--plain", "--no-legend", "--type=service"], 5)
+             "--plain", "--no-legend"], 5)
         if code != 0:
-            return {"available": False, "total_units": None,
-                    "running_units": None, "failed_units": None}
-        return {"available": True, **parse_systemd_units(out)}
+            return unavailable
+        return {"available": True, **parse_systemd_units(out),
+                **parse_systemd_units_by_type(out)}
 
     # ⚡ パッケージ更新（キャッシュ参照のみ）
     def _updates(self) -> dict[str, Any]:
         reboot_required = any(self._exists(p)
                               for p in _REBOOT_REQUIRED_PATHS)
+        reboot_packages: list[str] = []
+        if reboot_required:
+            for path in _REBOOT_PACKAGES_PATHS:
+                reboot_packages = parse_reboot_packages(
+                    self._read_text(path))
+                if reboot_packages:
+                    break
         count: int | None = None
         source = ""
+        packages: list[dict[str, Any]] = []
         if self._which("apt"):
             code, out = self._runner(
                 ["apt", "list", "--upgradable"], 10)
             if code == 0:
                 count = parse_apt_upgradable(out)
+                packages = parse_apt_packages(out)
                 source = "apt"
         elif self._which("dnf"):
             code, out = self._runner(
                 ["dnf", "--cacheonly", "check-update"], 10)
             if code in (0, 100):
                 count = parse_dnf_check_update(out)
+                packages = parse_dnf_packages(out)
                 source = "dnf"
         return {"available_count": count, "source": source,
-                "reboot_required": reboot_required}
+                "reboot_required": reboot_required,
+                "packages": packages,
+                "reboot_packages": reboot_packages}
 
     # 📌 概要の組み立て
     def collect(self, metrics: dict[str, Any],

@@ -19,12 +19,17 @@ class ConfigError(Exception):
 # 🧪 検証ヘルパー
 _UNIT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@:\\-]*$")
 _ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# 🌐 GitHub の "owner/repo" 形式
+_REPO_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"
+    r"/[A-Za-z0-9._-]{1,100}$")
 _KNOWN_PORTAL_KEYS = {
     "bind", "port", "password_hash", "api_token_env",
     "session_ttl_seconds", "allow_actions", "services",
     "guard_state_dir", "history_db", "audit_log",
     "sample_interval_seconds", "history_retention_days",
     "cookie_secure", "peer_timeout_seconds", "audit_max_bytes",
+    "update_check_repo",
 }
 _KNOWN_PEER_KEYS = {"name", "url", "token_env"}
 _KNOWN_TERMINAL_KEYS = {
@@ -257,6 +262,69 @@ def _validate_power(raw: Any) -> dict[str, Any]:
     return cfg
 
 
+# ⚙️ services 設定の正規化（文字列形式とテーブル形式の両対応）
+def normalize_service_entries(raw: Any) -> list[dict[str, Any]]:
+    """services を [{unit, expected, label, container}] にそろえる。
+
+    文字列要素は従来形式（expected="running"、label=ユニット名）。
+    テーブル要素は {unit, expected, label, container} で、container は
+    Docker 移行済み Bot のコンテナ名（状態・ログ・操作・設定保存の
+    再起動先を Docker へ分岐し、旧 systemd 版との二重稼働を防ぐ）。
+    不正な expected 等は ConfigError。
+    """
+    if not isinstance(raw, list):
+        raise ConfigError(
+            "portal.services は systemd ユニット名の配列にしてください"
+            "（英数字と _ . @ : - のみ、先頭は英数字）")
+    entries: list[dict[str, Any]] = []
+    for item in raw:
+        container = ""
+        if isinstance(item, str):
+            unit, expected, label = item, "running", item
+        elif isinstance(item, dict):
+            unknown = set(item) - {"unit", "expected", "label",
+                                   "container"}
+            if unknown:
+                raise ConfigError(
+                    "portal.services のテーブルに未知のキーがあります: "
+                    + ", ".join(sorted(str(k) for k in unknown)))
+            unit = item.get("unit", "")
+            expected = item.get("expected", "running")
+            label = item.get("label", "")
+            if not isinstance(label, str) or len(label) > 100 \
+                    or any(ord(c) < 0x20 for c in label):
+                raise ConfigError(
+                    "portal.services の label は 100 文字以内の"
+                    "文字列にしてください")
+            label = label.strip() or (unit if isinstance(unit, str)
+                                      else "")
+            container = item.get("container", "")
+            if not isinstance(container, str) or (
+                    container and not re.fullmatch(
+                        r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}",
+                        container)):
+                raise ConfigError(
+                    "portal.services の container はコンテナ名に"
+                    "してください（英数字と _ . - のみ）")
+        else:
+            raise ConfigError(
+                "portal.services の要素は文字列か"
+                "{unit, expected, label, container} テーブルに"
+                "してください")
+        if not isinstance(unit, str) or not _UNIT_RE.match(unit):
+            raise ConfigError(
+                "portal.services は systemd ユニット名の配列にしてください"
+                "（英数字と _ . @ : - のみ、先頭は英数字）")
+        if expected not in ("running", "stopped"):
+            raise ConfigError(
+                "portal.services の expected は "
+                '"running" か "stopped" にしてください')
+        entries.append({"unit": unit, "expected": expected,
+                        "label": label or unit,
+                        "container": container})
+    return entries
+
+
 def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ConfigError("設定の最上位はテーブルである必要があります")
@@ -283,6 +351,9 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
                                      "portal.cookie_secure"),
         "peer_timeout_seconds": portal.get("peer_timeout_seconds", 3.0),
         "audit_max_bytes": portal.get("audit_max_bytes", 5_000_000),
+        "update_check_repo": portal.get("update_check_repo", ""),
+        # 💡 services の正規化結果（検証時に埋める）
+        "service_settings": [],
         "peers": raw.get("peers", []),
         "terminal": _validate_terminal(raw.get("terminal", {})),
         "files": _validate_files(raw.get("files", {})),
@@ -324,15 +395,32 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
             or not 60 <= cfg["session_ttl_seconds"] <= 7 * 86400:
         raise ConfigError(
             "portal.session_ttl_seconds は 60〜604800 にしてください")
-    if not isinstance(cfg["services"], list) \
-            or not all(isinstance(x, str) and _UNIT_RE.match(x)
-                       for x in cfg["services"]):
-        raise ConfigError(
-            "portal.services は systemd ユニット名の配列にしてください"
-            "（英数字と _ . @ : - のみ、先頭は英数字）")
-    if len(set(cfg["services"])) != len(cfg["services"]):
+    # ⚙️ services は文字列形式／テーブル形式を正規化し、
+    # 従来互換のため cfg["services"] はユニット名一覧のまま保つ
+    service_entries = normalize_service_entries(cfg["services"])
+    deduped: list[dict[str, Any]] = []
+    seen_units: set[str] = set()
+    for entry in service_entries:
+        if entry["unit"] in seen_units:
+            continue
+        seen_units.add(entry["unit"])
+        deduped.append(entry)
+    if len(deduped) != len(service_entries):
         cfg["warnings"].append("portal.services に重複があります")
-        cfg["services"] = list(dict.fromkeys(cfg["services"]))
+    cfg["service_settings"] = deduped
+    cfg["services"] = [entry["unit"] for entry in deduped]
+    if not isinstance(cfg["update_check_repo"], str):
+        raise ConfigError(
+            'portal.update_check_repo は "owner/repo" 形式の'
+            "文字列にしてください（未設定は空文字列）")
+    cfg["update_check_repo"] = cfg["update_check_repo"].strip()
+    if cfg["update_check_repo"] and (
+            not _REPO_RE.match(cfg["update_check_repo"])
+            or cfg["update_check_repo"].split("/", 1)[1]
+            in (".", "..")):
+        raise ConfigError(
+            'portal.update_check_repo は "owner/repo" 形式に'
+            "してください（例: owner/repository）")
     if not _is_number(cfg["sample_interval_seconds"]) \
             or cfg["sample_interval_seconds"] < 5:
         raise ConfigError(
@@ -430,6 +518,9 @@ session_ttl_seconds = 28800
 # 📌 サービス操作（start/stop/restart）の許可。既定は無効
 allow_actions = false
 # 🎨 表示・操作対象の systemd サービス
+# 💡 テーブル形式も可:
+# services = [{ unit = "example.service", expected = "running", label = "例" }]
+# expected は "running"（既定）か "stopped"（止まっているのが正常）
 services = []
 # 📁 ServerGuard の状態ディレクトリ（空なら連携表示なし）
 guard_state_dir = ""
@@ -444,6 +535,8 @@ cookie_secure = false
 # 📝 ピア取得タイムアウト（秒）と監査ログ上限バイト数
 peer_timeout_seconds = 3.0
 audit_max_bytes = 5000000
+# 🌐 更新確認先 GitHub リポジトリ（"owner/repo"、空なら無効）
+update_check_repo = ""
 
 # 📌 追加機能（すべて既定無効の opt-in）
 # 📝 有効化には password_hash が必須です。ターミナルはログインした人に

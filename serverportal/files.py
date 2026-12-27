@@ -12,7 +12,9 @@
 from __future__ import annotations
 
 import errno
+import grp
 import os
+import pwd
 import shutil
 import stat
 import tempfile
@@ -24,6 +26,18 @@ from typing import Any
 _TRASH_DIR_NAME = ".serverportal-trash"
 _TMP_PREFIX = ".serverportal-tmp-"
 _SORTS = ("name", "size", "mtime")
+# 🖼️ 画像プレビュー対象（拡張子とマジックバイトの両方で確認）
+_IMAGE_TYPES = {
+    ".png": ("image/png", b"\x89PNG\r\n\x1a\n"),
+    ".jpg": ("image/jpeg", b"\xff\xd8\xff"),
+    ".jpeg": ("image/jpeg", b"\xff\xd8\xff"),
+    ".gif": ("image/gif", b"GIF8"),
+    ".webp": ("image/webp", b"RIFF"),
+    ".bmp": ("image/bmp", b"BM"),
+}
+_PREVIEW_MAX_BYTES = 8 * 1024 * 1024
+_SEARCH_MAX_RESULTS = 200
+_SEARCH_MAX_VISITED = 20000
 
 
 # ⚠️ 例外
@@ -121,7 +135,8 @@ class FileManager:
                 name = f"{base} ({suffix})"
                 suffix += 1
             used.add(name)
-            info.append({"id": root_id, "name": name})
+            info.append({"id": root_id, "name": name,
+                         "path": str(_real)})
         return info
 
     # 📁 相対パスの正規化
@@ -247,8 +262,26 @@ class FileManager:
             entry_type = "file"
         else:
             entry_type = "other"
+        try:
+            owner = pwd.getpwuid(info.st_uid).pw_name
+        except (KeyError, OSError):
+            owner = str(info.st_uid)
+        try:
+            group = grp.getgrgid(info.st_gid).gr_name
+        except (KeyError, OSError):
+            group = str(info.st_gid)
+        children = None
+        if entry_type == "dir":
+            try:
+                with os.scandir(entry.path) as scan:
+                    children = sum(1 for _ in scan)
+            except OSError:
+                children = None
         return {
             "name": entry.name,
+            "owner": owner,
+            "group": group,
+            "children": children,
             "type": entry_type,
             "size": 0 if entry_type == "dir" else info.st_size,
             "mtime": info.st_mtime,
@@ -306,6 +339,111 @@ class FileManager:
                 415, f"UTF-8 テキストではありません: {rel}") from exc
         return {"path": rel, "content": content, "size": len(data),
                 "mtime": info.st_mtime}
+
+    # 🔍 再帰検索（名前の部分一致、上限つき）
+    def search(self, root_id: Any, path: str, query: str,
+               show_hidden: bool = False) -> dict[str, Any]:
+        root = self._root(root_id)
+        if not isinstance(query, str) or not query.strip():
+            raise FileError(400, "検索語を入力してください")
+        needle = query.strip().casefold()
+        if len(needle) > 200:
+            raise FileError(400, "検索語が長すぎます")
+        components = self._components(path)
+        base = self._resolve_follow(root, components)
+        if not base.is_dir():
+            raise FileError(400, "検索開始位置がディレクトリではありません")
+        results: list[dict[str, Any]] = []
+        visited = 0
+        truncated = False
+        stack: list[tuple[Path, list[str]]] = [(base, components)]
+        while stack and not truncated:
+            current, current_components = stack.pop()
+            try:
+                with os.scandir(current) as scan:
+                    entries = sorted(scan, key=lambda e: e.name)
+            except OSError:
+                continue
+            for entry in entries:
+                visited += 1
+                if visited > _SEARCH_MAX_VISITED:
+                    truncated = True
+                    break
+                hidden = entry.name.startswith(".")
+                if hidden and not show_hidden:
+                    continue
+                entry_components = [*current_components, entry.name]
+                if needle in entry.name.casefold():
+                    try:
+                        info = self._entry_info(entry, hidden)
+                    except OSError:
+                        continue
+                    info["path"] = self._rel(entry_components)
+                    results.append(info)
+                    if len(results) >= _SEARCH_MAX_RESULTS:
+                        truncated = True
+                        break
+                # 🧭 リンク先は辿らない（ルート外脱出と循環の防止）
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append((Path(entry.path),
+                                      entry_components))
+                except OSError:
+                    continue
+        return {"query": query.strip(), "results": results,
+                "truncated": truncated}
+
+    # 📌 大きいファイルの末尾表示（ログ確認用、編集不可）
+    def read_tail(self, root_id: Any, path: str,
+                  tail_bytes: int = 65536) -> dict[str, Any]:
+        root = self._root(root_id)
+        components = self._components(path)
+        rel = self._rel(components)
+        if not components:
+            raise FileError(400, "ルート自体は読み込めません")
+        if isinstance(tail_bytes, bool) \
+                or not isinstance(tail_bytes, int):
+            raise FileError(400, "tail_bytes は整数にしてください")
+        tail_bytes = max(1024, min(tail_bytes, 1024 * 1024))
+        real = self._resolve_follow(root, components)
+        if not real.is_file():
+            raise FileError(400, f"通常ファイルではありません: {rel}")
+        try:
+            info = real.stat()
+            start = max(0, info.st_size - tail_bytes)
+            with real.open("rb") as fh:
+                fh.seek(start)
+                data = fh.read(tail_bytes)
+        except OSError as exc:
+            raise _os_error(exc, rel) from exc
+        if b"\x00" in data:
+            raise FileError(415, f"バイナリファイルは表示できません: {rel}")
+        content = data.decode("utf-8", "replace")
+        if start > 0:
+            _partial, _sep, content = content.partition("\n")
+        return {"path": rel, "content": content, "size": info.st_size,
+                "mtime": info.st_mtime, "truncated": start > 0}
+
+    # 🖼️ 画像プレビュー対象（形式とサイズを確認）
+    def preview_target(self, root_id: Any,
+                       path: str) -> tuple[Path, str, int, str]:
+        target, filename, size = self.download_target(root_id, path)
+        ext = os.path.splitext(filename)[1].casefold()
+        spec = _IMAGE_TYPES.get(ext)
+        if spec is None:
+            raise FileError(415, "画像プレビュー対象ではありません")
+        if size > _PREVIEW_MAX_BYTES:
+            raise FileError(413, "プレビュー上限（8MiB）を超えています")
+        try:
+            with target.open("rb") as fh:
+                head = fh.read(16)
+        except OSError as exc:
+            raise _os_error(exc, path) from exc
+        content_type, magic = spec
+        if not head.startswith(magic) or (
+                ext == ".webp" and head[8:12] != b"WEBP"):
+            raise FileError(415, "画像形式が拡張子と一致しません")
+        return target, filename, size, content_type
 
     # 📌 ダウンロード対象
     def download_target(self, root_id: Any,
@@ -446,6 +584,43 @@ class FileManager:
                 or "\x00" in filename:
             raise FileError(400, "ファイル名が不正です")
         return filename
+
+    # 📌 コピー（同一ルート内、上書きなし）
+    def copy(self, root_id: Any, path: str,
+             new_path: str) -> dict[str, Any]:
+        self._require_write()
+        root = self._root(root_id)
+        components = self._components(path)
+        new_components = self._components(new_path)
+        rel = self._rel(components)
+        new_rel = self._rel(new_components)
+        if not components or not new_components:
+            raise FileError(400, "ルート自体はコピーできません")
+        _src_parent, source = self._resolve_parent(root, components)
+        if not os.path.lexists(source):
+            raise FileError(404, f"見つかりません: {rel}")
+        dest_parent, dest = self._resolve_parent(root, new_components)
+        if os.path.lexists(dest):
+            raise FileError(409, f"コピー先が既に存在します: {new_rel}")
+        if source.is_dir() and not source.is_symlink():
+            if dest_parent == source or source in dest_parent.parents:
+                raise FileError(
+                    400, "ディレクトリを自分自身の中へはコピーできません")
+        try:
+            if source.is_symlink():
+                # 🧭 リンクは辿らずリンク自体を複製する
+                os.symlink(os.readlink(source), dest)
+            elif source.is_dir():
+                shutil.copytree(source, dest, symlinks=True)
+            elif source.is_file():
+                shutil.copy2(source, dest)
+            else:
+                raise FileError(400, f"通常ファイルではありません: {rel}")
+        except FileError:
+            raise
+        except OSError as exc:
+            raise _os_error(exc, rel) from exc
+        return {"path": new_rel, "old_path": rel}
 
     # 📁 ディレクトリ作成
     def mkdir(self, root_id: Any, path: str) -> dict[str, Any]:

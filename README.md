@@ -6,6 +6,7 @@ Standalone server monitoring tools you can install, configure, update,
 recover, and operate yourself, with no AI agent (including Muse) or
 external SaaS required.
 
+- Bot console tab: per-bot status, logs, guarded actions, and whitelist-only settings editing with backup, restart, verification, and automatic rollback. Bots migrated to Docker can set `container` in the service entry so status, logs, actions, and post-save restarts go through Docker instead of reviving the old systemd unit.
 - **ServerGuard**: A CLI tool for periodic checks, failure confirmation,
   actions (opt-in), and webhook notifications. Fully self-contained.
 - **ServerPortal**: A portal for viewing server status in a browser.
@@ -135,8 +136,10 @@ Exit codes:
 | `swap` | Swap usage | `threshold_percent` |
 | `load` | Load average (per CPU) | `threshold_per_cpu` |
 | `cpu` | CPU usage (sampled) | `threshold_percent`, `sample_seconds` |
-| `file_size` | File / log size limit | `path`, `max_bytes` |
-| `file_age` | File age (backup freshness, etc.) | `path`, `max_age_seconds` |
+| `file_size` | File / log size limit (glob totals supported) | `path` or `path_glob`, `max_bytes`, `max_file_bytes` |
+| `file_age` | File age (backup freshness, etc.) | `path`, `max_age_seconds` / `max_age_hours`, `status_prefix` |
+| `apt_updates` | Pending apt updates / reboot requirement (never installs) | `threshold_count`, `fail_on_reboot_required` |
+| `public_ports` | Unexpected publicly listening ports | `allowed_ports` |
 | `command` | Exit code of a configured argv (no shell) | `argv`, `expect_exit_code` |
 
 Each check can individually set `failure_threshold` (consecutive
@@ -221,11 +224,16 @@ Restart Portal to apply.
   addresses (virtual interfaces aggregated, no MAC addresses),
   systemd / Docker / Guard / peer aggregates, version, enabled features
 - CPU / memory / swap / disk / inode / load / uptime / cumulative network
-- Top processes (by memory), listening ports
+- Top processes (by memory, with systemd unit), listening ports
+  with bind scope (public / tailnet / localhost / private),
+  process and unit; public ports are highlighted
 - Configured systemd service states, failed units, journal logs of
   configured services
 - ServerGuard state and recent events (when `guard_state_dir` is set)
-- SQLite history sampling and graphs (last 24 hours)
+- SQLite history sampling and graphs (24h / 7d / 30d, server-side
+  aggregated), memory/swap trend warnings, audit log and Guard
+  event history, public-IP masking, optional update check
+  (`portal.update_check_repo`)
 - Peer Portal aggregation (configured URLs + tokens only, parallel
   fetch, timeouts, no redirect following)
 - Anomaly banner at the top (Guard failures, peer failures, failed
@@ -240,7 +248,10 @@ Restart Portal to apply.
 - Only a PBKDF2 hash of the password is stored. Session cookies are
   HttpOnly / SameSite=Lax.
 - CSRF token, login attempt limiting (5 per 5 minutes), and security
-  headers included. Behind HTTPS, `cookie_secure = true` is recommended.
+  headers included. Behind HTTPS, `cookie_secure = true` is recommended
+  (Secure is also added automatically when `X-Forwarded-Proto: https`
+  is present). Power commands and terminal creation additionally
+  require password re-authentication (valid for 5 minutes).
 - Unknown config keys are shown as typo warnings (startup is not
   blocked). An invalid `password_hash` format errors before startup.
 - Secret-looking arguments such as `--token` are masked in process
@@ -287,17 +298,20 @@ max_delay_minutes = 1440
 ```
 
 - **Terminal**: pty sessions (colors, cursor, resize, control characters
-  such as Ctrl-C, mobile input field). Tied to the login session, ends
+  such as Ctrl-C, mobile input field, session list and reconnect,
+  remaining-time display). Tied to the login session, ends
   automatically on idle / max lifetime, and leaves no child processes
   when Portal exits. ⚠️ This gives logged-in users a shell equivalent
   to the Portal user. If Portal runs as root, it is a root shell. Enable
   only inside a trusted network.
-- **File manager**: list, download, view/edit text, upload, mkdir,
-  rename, delete (trash-based). Cannot escape `roots` via path traversal
+- **File manager**: list, recursive search, image preview, download,
+  view/edit text, tail view, multi-file upload, mkdir, rename, copy,
+  delete (trash-based; permanent delete requires re-authentication). Cannot escape `roots` via path traversal
   or symlinks. Writes are separated by `allow_write`.
-- **Containers (Docker)**: container list / details / logs / stats,
+- **Containers (Docker)**: status, container list (uptime/health),
+  details / logs / stats,
   image / volume / network lists. Operations are start / stop / restart
-  only when `allow_actions` is set; image deletion, prune, pull, exec,
+  only when `allow_actions` is set (re-authentication required); image deletion, prune, pull, exec,
   and run are not implemented. When Docker is absent or the daemon is
   stopped, the reason is shown. Also checkable via `doctor`.
 - **Power commands**: From the dashboard's "Power" section, schedule and

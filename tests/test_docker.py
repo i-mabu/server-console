@@ -165,12 +165,16 @@ class ParseTest(unittest.TestCase):
             "state": "running", "status": "Up 2 hours",
             "ports": "0.0.0.0:8080->80/tcp",
             "created_at": "2026-12-14 10:00:00 +0900 JST",
+            "running_for": "", "networks": "", "size": "",
+            "health": "",
         })
         self.assertEqual(rows[1]["state"], "exited")
         # 📌 欠落フィールドは空文字
         self.assertEqual(rows[2], {
             "id": "only-id", "name": "", "image": "", "state": "",
             "status": "", "ports": "", "created_at": "",
+            "running_for": "", "networks": "", "size": "",
+            "health": "",
         })
 
     def test_parse_images_includes_dangling(self) -> None:

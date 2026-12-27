@@ -288,6 +288,10 @@ class PowerApiTest(unittest.TestCase):
             pass
         summary = self._get_json("/api/v1/summary")
         self.csrf = summary["csrf_token"]
+        # 🔐 電源・ターミナルは再認証必須のため先に通す
+        status, _ = self._post_json("/api/v1/reauth",
+                                    {"password": PASSWORD})
+        self.assertEqual(status, 200)
         self.features = summary["features"]
 
     def tearDown(self):

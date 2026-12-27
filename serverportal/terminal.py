@@ -207,9 +207,7 @@ class TerminalManager:
             purge = self._collect_excess_exited_locked(owner)
         if purge:
             self._terminate_many(purge)
-        return {"id": session.id, "cols": session.cols,
-                "rows": session.rows,
-                "created_at": session.created_at}
+        return self._session_info(session)
 
     def _spawn_locked(self, owner: str, cols: int, rows: int,
                       env: dict[str, str]) -> _Session:
@@ -283,13 +281,63 @@ class TerminalManager:
             data = bytes(session.buffer[begin - start:])
             total = session.total_bytes
             exit_code = session.exit_code
+        info = self._session_info(session)
         return {
             "data_b64": base64.b64encode(data).decode("ascii"),
             "next": total,
             "alive": alive,
             "exit_code": exit_code,
             "truncated": truncated,
+            "idle_remaining_seconds":
+                info["idle_remaining_seconds"],
+            "lifetime_remaining_seconds":
+                info["lifetime_remaining_seconds"],
         }
+
+    # 📌 セッション一覧（再接続用、自分の分だけ）
+    def list_sessions(self, owner: str) -> list[dict]:
+        self._validate_owner(owner)
+        if not self._enabled:
+            raise TerminalError(403, "ターミナル機能は無効です")
+        self._expire(owner=owner)
+        with self._lock:
+            sessions = [s for s in self._sessions.values()
+                        if s.owner == owner]
+        sessions.sort(key=lambda s: s.created_mono)
+        return [self._session_info(s) for s in sessions]
+
+    # 📌 セッション情報（残り時間つき）
+    def _session_info(self, session: _Session) -> dict:
+        now = time.monotonic()
+        with session.lock:
+            last_activity = session.last_activity_mono
+            total = session.total_bytes
+        idle_remaining = None
+        if self._idle_timeout > 0:
+            idle_remaining = max(
+                0, int(self._idle_timeout - (now - last_activity)))
+        lifetime_remaining = None
+        if self._max_lifetime > 0:
+            lifetime_remaining = max(
+                0, int(self._max_lifetime
+                       - (now - session.created_mono)))
+        return {
+            "id": session.id,
+            "cols": session.cols,
+            "rows": session.rows,
+            "created_at": session.created_at,
+            "alive": self._refresh_alive(session),
+            "exit_code": session.exit_code,
+            "total_bytes": total,
+            "idle_remaining_seconds": idle_remaining,
+            "lifetime_remaining_seconds": lifetime_remaining,
+        }
+
+    # 📌 再接続確認（存在と所有者の検証）
+    def attach(self, owner: str, session_id: str) -> dict:
+        session = self._get(owner, session_id)
+        self._expire(session=session)
+        return self._session_info(session)
 
     # 📨 入力送信
     def write(self, owner: str, session_id: str, data: bytes) -> None:
