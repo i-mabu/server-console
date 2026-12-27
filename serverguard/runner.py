@@ -163,7 +163,8 @@ def _maybe_act(check: dict[str, Any], entry: dict[str, Any],
                before: dict[str, Any], now: float, cooldown: float,
                dry_run: bool, events: list[dict[str, Any]]) -> None:
     action = check.get("action")
-    if not isinstance(action, dict) or not action.get("enabled", False):
+    # 🔐 文字列 "false" 等の非 bool を有効として扱わない
+    if not isinstance(action, dict) or action.get("enabled") is not True:
         return
     max_actions = int(action.get("max_actions", 3))
     if entry["action_count"] >= max_actions:

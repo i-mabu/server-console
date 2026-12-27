@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import glob as glob_mod
 import os
 import shutil
 import stat
@@ -13,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from . import checks as checks_mod
 from . import state as state_mod
 
 
@@ -81,9 +83,41 @@ def run_doctor(cfg: dict[str, Any],
         _check(results, "ok" if found else "error",
                "依存コマンド systemctl",
                found or "見つかりません（systemd チェックが失敗します）")
+    if "apt_updates" in types:
+        if checks_mod._UPDATES_AVAILABLE_PATH.is_file():
+            _check(results, "ok", "apt 更新件数の取得元",
+                   f"{checks_mod._UPDATES_AVAILABLE_PATH} があります")
+        elif shutil.which("apt"):
+            _check(results, "ok", "apt 更新件数の取得元",
+                   "updates-available が無いため apt list --upgradable"
+                   "（キャッシュ付き）で数えます")
+        else:
+            _check(results, "error", "apt 更新件数の取得元",
+                   "updates-available も apt コマンドもありません"
+                   "（apt_updates チェックが失敗します）")
+    if "public_ports" in types:
+        readable = (checks_mod._PROC_NET_DIR / "tcp").is_file()
+        _check(results, "ok" if readable else "error",
+               "公開ポート列挙",
+               f"{checks_mod._PROC_NET_DIR} を読み取れます" if readable
+               else f"{checks_mod._PROC_NET_DIR}/tcp が読めません")
+    # 📁 ファイル系チェックの対象存在（http / apt_updates 等は対象外）
+    for check in cfg["checks"]:
+        if check["type"] in ("file_age", "file_size") \
+                and isinstance(check.get("path"), str):
+            exists = Path(check["path"]).exists()
+            _check(results, "ok" if exists else "warn",
+                   f"対象ファイル {check['name']}",
+                   check["path"] + ("" if exists else "（存在しません）"))
+        elif check["type"] == "file_size" \
+                and isinstance(check.get("path_glob"), str):
+            matched = glob_mod.glob(check["path_glob"], recursive=True)
+            _check(results, "ok" if matched else "warn",
+                   f"対象ファイル {check['name']}",
+                   f"{check['path_glob']} 一致 {len(matched)} 件")
     for check in cfg["checks"]:
         action = check.get("action") or {}
-        if action.get("enabled"):
+        if action.get("enabled") is True:
             _check(results, "warn", f"対処 {check['name']}",
                    f"{action.get('type')} が有効です"
                    f"（最大 {action.get('max_actions', 3)} 回）")

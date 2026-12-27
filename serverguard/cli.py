@@ -113,7 +113,7 @@ def _cmd_list_checks(args: argparse.Namespace) -> int:
             "failure_threshold": int(check.get(
                 "failure_threshold", cfg["failure_threshold"])),
             "action": action.get("type"),
-            "action_enabled": bool(action.get("enabled", False)),
+            "action_enabled": action.get("enabled") is True,
         })
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))

@@ -236,7 +236,7 @@ class OverviewApiTest(unittest.TestCase):
         self.assertIn("os", overview)
         self.assertIn("interfaces", overview)
         self.assertIn("updates", overview)
-        self.assertEqual(overview["versions"]["portal"], "1.5.0")
+        self.assertEqual(overview["versions"]["portal"], "1.6.0")
         status, body = self._get("/api/v1/summary", opener=opener)
         self.assertEqual(status, 200)
         self.assertIn("overview", json.loads(body))

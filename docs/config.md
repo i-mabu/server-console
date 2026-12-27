@@ -36,8 +36,10 @@
 | `disk` / `inode` | `path`（既定 `/`）、`threshold_percent`（既定 90） |
 | `memory` / `swap` / `cpu` | `threshold_percent`（cpu は `sample_seconds` も可） |
 | `load` | `threshold_per_cpu`（既定 2.0） |
-| `file_size` | `path`、`max_bytes` |
-| `file_age` | `path`、`max_age_seconds` |
+| `file_size` | `path` または `path_glob`、`max_bytes`（合計上限）、`max_file_bytes`（単体上限） |
+| `file_age` | `path`、`max_age_seconds` / `max_age_hours`、`status_prefix`（内容先頭一致） |
+| `apt_updates` | `threshold_count`、`fail_on_reboot_required`、`cache_seconds`（更新は実行しない） |
+| `public_ports` | `allowed_ports`（公開待ち受けを許可するポート配列） |
 | `command` | `argv`（文字列配列、shell 不使用）、`expect_exit_code`（既定 0） |
 
 ### [checks.action]（対処、opt-in）
@@ -124,13 +126,14 @@ generic 形式のペイロードは `{"source":"serverguard","title":"...","even
 | `api_token_env` | `""` | ピア参照用トークンの環境変数名 |
 | `session_ttl_seconds` | `28800` | セッション有効期間 |
 | `allow_actions` | `false` | サービス操作の許可（opt-in） |
-| `services` | `[]` | 表示・操作対象 systemd サービス |
+| `services` | `[]` | 表示・操作対象 systemd サービス。文字列、または `{unit, expected = "running"\|"stopped", label}` テーブル。`expected = "stopped"` は意図的停止として分けて表示し、Portalからの起動を拒否 |
+| `update_check_repo` | `""` | 更新確認するGitHubリポジトリ（`owner/repo`、空なら無効） |
 | `guard_state_dir` | `""` | ServerGuard 状態ディレクトリ（空なら連携なし） |
 | `history_db` | `./serverportal-history.sqlite3` | 履歴 SQLite |
 | `audit_log` | `./serverportal-audit.jsonl` | 監査ログ（ログイン・操作） |
 | `sample_interval_seconds` | `60` | 履歴サンプリング間隔（5 以上） |
 | `history_retention_days` | `30` | 履歴保持日数 |
-| `cookie_secure` | `false` | セッション Cookie に Secure 属性を付ける（HTTPS 経由で true 推奨） |
+| `cookie_secure` | `false` | セッション Cookie に Secure 属性を付ける（HTTPS 経由で true 推奨。`X-Forwarded-Proto: https` でも自動付与） |
 | `peer_timeout_seconds` | `3.0` | ピア取得タイムアウト（秒） |
 | `audit_max_bytes` | `5000000` | 監査ログ上限。超過時は `.1` へ 1 世代退避（0 で無効） |
 

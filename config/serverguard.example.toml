@@ -81,6 +81,7 @@ type = "tcp_listen"
 port = 8080
 
 # 🌐 HTTP ステータス＋キーワード＋証明書期限
+# 💡 リダイレクトは追わないため、3xx を期待値にすることもできる
 [[checks]]
 name = "web-health"
 type = "http"
@@ -102,12 +103,59 @@ path = "/var/log/example/app.log"
 enabled = false
 max_actions = 1
 
+# 📁 複数ログのサイズ監視は file_size をログごとに並べる
+[[checks]]
+name = "nginx-access-log-size"
+type = "file_size"
+path = "/var/log/nginx/access.log"
+max_bytes = 524288000
+
+[[checks]]
+name = "nginx-error-log-size"
+type = "file_size"
+path = "/var/log/nginx/error.log"
+max_bytes = 104857600
+
+# 📁 glob で複数ログをまとめて監視（max_bytes は合計上限、
+# max_file_bytes は任意の単体上限）
+[[checks]]
+name = "app-logs-total-size"
+type = "file_size"
+path_glob = "/var/log/example/*.log"
+max_bytes = 1073741824
+max_file_bytes = 268435456
+
 # 📁 ファイル更新経過（バックアップ鮮度など）
 [[checks]]
 name = "backup-freshness"
 type = "file_age"
 path = "/var/backups/example/latest.tar.gz"
 max_age_seconds = 90000
+
+# 📁 バックアップ last-status の鮮度＋内容先頭（例 "ok 2026-..."）
+[[checks]]
+name = "backup-last-status"
+type = "file_age"
+path = "/var/backups/example/last-status"
+max_age_hours = 25
+status_prefix = "ok"
+
+# 📦 apt 更新件数と再起動要否（更新の実行はしない。
+# threshold_count = 0 なら 1 件でも失敗扱い）
+[[checks]]
+name = "apt-updates"
+type = "apt_updates"
+threshold_count = 0
+fail_on_reboot_required = true
+cache_seconds = 3600
+timeout_seconds = 30
+
+# 🌐 公開待ち受けポートの許可リスト（許可外があれば失敗。
+# ポート単位の許可で TCP/UDP 両方に効く）
+[[checks]]
+name = "public-ports"
+type = "public_ports"
+allowed_ports = [22, 80, 443]
 
 # ⚙️ 設定済みコマンドの終了コード（shell 不使用）
 [[checks]]

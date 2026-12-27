@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## 1.6.0
+
+- ServerPortal: 電源コマンドとターミナル作成にパスワード再認証（5分間有効）を必須化。`POST /api/v1/reauth` を追加し、未再認証時は `403 reauth_required` を返す。UIはパスワード入力モーダルで再認証して元の操作を再試行する。ログイン画面にパスワード表示切替を追加。
+- ServerPortal: ポート一覧にbind範囲（公開/tailnet/localhost/私設）・プロセス・ユニットを表示し、公開ポートを警告表示。プロセス一覧にユニット名、ネットワークに通信速度とloopback判定を追加（仮想IFのゼロ通信はUIで非表示）。
+- ServerPortal: failed/running件数をユニット種別（service/timer/socket/scope等）ごとに表示。apt更新の対象パッケージ一覧と再起動対象パッケージを表示（更新は実行しない）。
+- ServerPortal: 履歴をサーバー側集約（既定240点、平均＋メモリ/swap最大）し、UIに24時間/7日/30日の期間切替と、メモリ80%警告・swap増加傾向の表示を追加。UIの取得を並列化。
+- ServerPortal: サービス設定に `{unit, expected = "running"|"stopped", label}` 形式を追加（従来の文字列形式も可）。意図的停止は分けて表示し、Portalからの起動を拒否。serverportal自身とtailscaled停止も拒否。
+- ServerPortal: 監査ログ表示API `GET /api/v1/audit`（セッション必須）とGuardイベント履歴のUI表示、公開IPマスク切替（既定マスク）、更新確認 `GET /api/v1/update-check`（`portal.update_check_repo` 設定時のみ、6時間キャッシュ）を追加。HTTPS経由（X-Forwarded-Proto）ではCookieにSecureを自動付与し、HTTP時は注意表示。
+- ServerGuard: チェック種別 `apt_updates`（更新件数・再起動要否、キャッシュ付き）と `public_ports`（許可外の公開待ち受け検知）を追加。`http` はリダイレクト非追従化、`file_age` に `max_age_hours` と `status_prefix`、`file_size` に `path_glob` と単体上限を追加。bool等の型検証の穴を修正。
+- 既存設定ファイルはそのまま使えます（新規項目はすべて任意）。電源・ターミナルは再認証が追加で必要になります。
+
+
 - 依存関係の不安定化を防ぐ機構をそろえた（第三者依存なしの前提をCI検査 `scripts/check_dependencies.py` で固定、DependabotのActionsをminor/patchグループ化・major分離へ統一、更新・戻し手順の文書化）。本番反映は含まない
 
 - ServerGuard: 計画メンテナンス時間帯 `[[maintenance]]` を追加。時間帯内はチェックと記録を続け、障害・復旧通知と自動対処だけを抑制する（対象チェック・理由指定可、既定は時間帯なしで従来挙動）。抑制イベントは履歴に `suppressed` 付きで残り、終了後も障害が続けば通知される。既存設定ファイルはそのまま使えます。

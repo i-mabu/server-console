@@ -124,8 +124,10 @@ python3 -m serverguard history [--config PATH] [--limit N] [--json]
 | `swap` | swap 使用率 | `threshold_percent` |
 | `load` | load average（CPU 1 台あたり） | `threshold_per_cpu` |
 | `cpu` | CPU 使用率（サンプリング） | `threshold_percent`, `sample_seconds` |
-| `file_size` | ファイル／ログサイズ上限 | `path`, `max_bytes` |
-| `file_age` | ファイル更新経過（バックアップ鮮度等） | `path`, `max_age_seconds` |
+| `file_size` | ファイル／ログサイズ上限（glob合計可） | `path` または `path_glob`, `max_bytes`, `max_file_bytes` |
+| `file_age` | ファイル更新経過（バックアップ鮮度等） | `path`, `max_age_seconds` / `max_age_hours`, `status_prefix` |
+| `apt_updates` | apt更新件数・再起動要否（更新は実行しない） | `threshold_count`, `fail_on_reboot_required` |
+| `public_ports` | 許可外の公開待ち受けポート | `allowed_ports` |
 | `command` | 設定済み argv の終了コード（shell 不使用） | `argv`, `expect_exit_code` |
 
 各チェックには `failure_threshold`（連続失敗回数）、`cooldown_seconds`、`timeout_seconds` を個別指定できます。
@@ -182,10 +184,10 @@ python3 -m serverportal serve [--config PATH]
 
 - サーバー概要（ダッシュボード上部）: ホスト名、OS、カーネル、アーキテクチャ、仮想化、稼働時間・起動日時、タイムゾーン、CPU モデル・コア数、メモリ総量、ディスク総量・空き、パッケージ更新件数（キャッシュ参照のみ）と再起動要否、主要 IF の IP アドレス（仮想 IF は集約、MAC は出さない）、systemd / Docker / Guard / ピアの集計、バージョン、有効機能
 - CPU / メモリ / swap / disk / inode / load / uptime / ネットワーク累計
-- プロセス上位（メモリ順）、待ち受けポート
+- プロセス上位（メモリ順、systemdユニット付き）、待ち受けポート（bind範囲＝公開/tailnet/localhost/私設、プロセス、ユニット。公開ポートは警告表示）
 - 設定済み systemd サービスの状態、failed units、設定済みサービスの journal ログ
 - ServerGuard の状態・直近イベント（`guard_state_dir` 設定時）
-- SQLite 履歴サンプリングとグラフ（直近 24 時間）
+- SQLite 履歴サンプリングとグラフ（24時間/7日/30日、サーバー側集約）、メモリ/swap傾向警告、監査ログとGuardイベント履歴、公開IPマスク、任意の更新確認（`portal.update_check_repo`）
 - ピア Portal 集約（設定済み URL＋トークンのみ、並列取得・タイムアウト・リダイレクト追跡なし）
 - 画面上部に異常バナー（Guard 障害・ピア失敗・failed units）、自動更新の一時停止、Guard 状態の鮮度表示
 - ライト/ダークテーマ（OS 設定に追従、手動切替も可能で選択を保持）、メトリクスの閾値色、状態バッジ、レスポンシブ表示
@@ -194,7 +196,7 @@ python3 -m serverportal serve [--config PATH]
 
 - 既定バインドは `127.0.0.1`。パスワード未設定のままループバック以外へバインドする設定は **エラー**（fail-closed）。
 - パスワードは PBKDF2 ハッシュのみ保存。セッション Cookie は HttpOnly / SameSite=Lax。
-- CSRF トークン、ログイン試行制限（5 分間に 5 回）、セキュリティヘッダー付き。HTTPS 経由では `cookie_secure = true` を推奨します。
+- CSRF トークン、ログイン試行制限（5 分間に 5 回）、セキュリティヘッダー付き。HTTPS 経由では `cookie_secure = true` を推奨します（`X-Forwarded-Proto: https` でもSecureを自動付与）。電源コマンドとターミナル作成はパスワード再認証（5分間有効）が追加で必要です。
 - 設定の未知キーはタイプミス警告として表示されます（起動は止めません）。不正な `password_hash` 形式は起動前にエラーになります。
 - プロセスのコマンドライン表示では `--token` 等の秘密値らしき引数をマスクします。
 - ピア参照用 API トークンは環境変数（`api_token_env`）から読みます。

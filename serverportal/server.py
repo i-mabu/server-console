@@ -11,8 +11,11 @@ import hmac
 import json
 import mimetypes
 import os
+import re
 import threading
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,20 +25,77 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import __version__
 from .auth import LoginLimiter, SessionStore, verify_api_token, verify_password
-from .config import is_loopback
+from .config import ConfigError, is_loopback, normalize_service_entries
 from .docker import DockerClient, DockerError
 from .files import FileError, FileManager
 from .terminal import TerminalError, TerminalManager
-from .history import HistoryStore, Sampler
+from .history import HistoryStore, Sampler, history_stats
 from .overview import OverviewCollector
 from .power import PowerError, PowerManager
 from .metrics import (CpuSampler, collect_metrics, failed_units,
-                      guard_summary, listening_ports, service_action,
-                      service_logs, service_status, top_processes)
+                      failed_units_by_type, guard_summary,
+                      listening_ports, service_action, service_logs,
+                      service_status, top_processes)
 from .peers import fetch_peers
 from .web import INDEX_HTML, LOGIN_HTML
 
 SESSION_COOKIE = "serverportal_session"
+
+# 🔐 再認証の有効期間と更新確認キャッシュ期間（秒）
+REAUTH_TTL_SECONDS = 300
+_UPDATE_CHECK_TTL_SECONDS = 6 * 3600
+
+# 🔐 監査ログでマスクするキー
+_SECRET_KEY_RE = re.compile(
+    r"(?i)password|passwd|token|secret|api[-_]?key|auth|cookie|"
+    r"credential|private|session")
+
+
+def mask_audit_value(value: Any) -> Any:
+    """監査レコード中の秘密値らしきキーの値を再帰的にマスクする。"""
+    if isinstance(value, dict):
+        return {
+            key: ("***" if _SECRET_KEY_RE.search(str(key))
+                  else mask_audit_value(item))
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [mask_audit_value(item) for item in value]
+    return value
+
+
+# 🌐 更新確認（GitHub releases/latest）
+def _version_tuple(version: str) -> tuple[int, ...] | None:
+    text = version.strip().lstrip("vV")
+    # 💡 プレリリース等の接尾辞は比較から外す
+    text = re.split(r"[-+]", text, maxsplit=1)[0]
+    if not text:
+        return None
+    parts: list[int] = []
+    for piece in text.split("."):
+        if not piece.isdigit():
+            return None
+        parts.append(int(piece))
+    # 💡 "1.5" と "1.5.0" を同等に扱う
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts)
+
+
+def _fetch_latest_release(repo: str) -> dict[str, Any]:
+    """GitHub API から最新リリースを取得する（失敗は例外）。"""
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/releases/latest",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": f"ServerPortal/{__version__}",
+        })
+    with urllib.request.urlopen(request, timeout=5) as response:
+        payload = json.loads(
+            response.read(1_000_000).decode("utf-8", "replace"))
+    if not isinstance(payload, dict):
+        raise ValueError("unexpected release payload")
+    return payload
 
 
 # 🔄 アプリケーション状態
@@ -45,6 +105,13 @@ class PortalApp:
         self.cpu = CpuSampler()
         self.sessions = SessionStore(float(cfg["session_ttl_seconds"]))
         self.limiter = LoginLimiter()
+        # 🔐 再認証の失敗制限（ログインとは別枠）
+        self.reauth_limiter = LoginLimiter()
+        # 🌐 更新確認キャッシュ（取得関数はテストで差し替え可能）
+        self.update_fetcher = _fetch_latest_release
+        self._update_cache: tuple[float, str,
+                                  dict[str, Any]] | None = None
+        self._update_lock = threading.Lock()
         self.history = HistoryStore(str(cfg["history_db"]))
         self.sampler = Sampler(
             self.history, self.cpu,
@@ -123,6 +190,106 @@ class PortalApp:
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
+    def service_settings(self) -> list[dict[str, Any]]:
+        """表示対象サービスの正規化済み設定一覧を返す。"""
+        settings = self.cfg.get("service_settings")
+        if isinstance(settings, list) and settings:
+            return [dict(entry) for entry in settings
+                    if isinstance(entry, dict)]
+        try:
+            return normalize_service_entries(
+                self.cfg.get("services", []))
+        except ConfigError:
+            return []
+
+    def audit_entries(self, limit: int = 100) -> list[dict[str, Any]]:
+        """監査ログ末尾から新しい順に最大 ``limit`` 件を返す。
+
+        秘密値らしきキーはマスクし、壊れた行は飛ばす。
+        """
+        limit = max(1, min(int(limit), 1000))
+        path = Path(str(self.cfg["audit_log"]))
+        lines: list[str] = []
+        with self._audit_lock:
+            try:
+                with path.open("rb") as fh:
+                    fh.seek(0, os.SEEK_END)
+                    size = fh.tell()
+                    chunk = 65536
+                    data = b""
+                    # 📌 末尾から必要な行数が集まるまで遡って読む
+                    while size > 0 and data.count(b"\n") <= limit:
+                        read_size = min(chunk, size)
+                        size -= read_size
+                        fh.seek(size)
+                        data = fh.read(read_size) + data
+                        chunk *= 2
+                lines = data.decode("utf-8", "replace").splitlines()
+            except OSError:
+                return []
+        entries: list[dict[str, Any]] = []
+        for line in reversed(lines):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(record, dict):
+                entries.append(mask_audit_value(record))
+            if len(entries) >= limit:
+                break
+        return entries
+
+    def update_check(self) -> dict[str, Any]:
+        """GitHub の最新リリースと現在版を比べる（6 時間キャッシュ）。
+
+        summary には含めず、この API 経由でのみ取得する。
+        取得失敗でも例外にせず error フィールドで返す。
+        """
+        repo = str(self.cfg.get("update_check_repo", "")).strip()
+        if not repo:
+            return {"configured": False}
+        now = time.monotonic()
+        with self._update_lock:
+            cached = self._update_cache
+            if cached and cached[1] == repo \
+                    and now - cached[0] < _UPDATE_CHECK_TTL_SECONDS:
+                return dict(cached[2])
+            try:
+                payload = self.update_fetcher(repo)
+                latest = str(payload.get("tag_name", "")).strip() \
+                    .lstrip("vV")
+                url = str(payload.get("html_url", ""))
+                if not url.startswith("https://github.com/"):
+                    url = ""
+                current_tuple = _version_tuple(__version__)
+                latest_tuple = _version_tuple(latest)
+                available = bool(
+                    current_tuple is not None
+                    and latest_tuple is not None
+                    and latest_tuple > current_tuple)
+                result: dict[str, Any] = {
+                    "configured": True,
+                    "current": __version__,
+                    "latest": latest or None,
+                    "available": available,
+                    "url": url or None,
+                }
+            except urllib.error.HTTPError as exc:
+                result = {"configured": True,
+                          "current": __version__,
+                          "error": f"GitHub API が HTTP {exc.code} "
+                                   "を返しました"}
+            except Exception as exc:
+                result = {"configured": True,
+                          "current": __version__,
+                          "error": "更新確認に失敗しました"
+                                   f"（{exc.__class__.__name__}）"}
+            self._update_cache = (now, repo, result)
+            return dict(result)
+
     def _docker_info(self) -> dict[str, Any]:
         """概要用 Docker 情報（60 秒キャッシュ、無効時は有無のみ）。"""
         now = time.monotonic()
@@ -177,7 +344,8 @@ class PortalApp:
             len(self.cfg.get("peers", [])), self._docker_info())
 
     def summary(self, include_peers: bool = True,
-                csrf_token: str = "") -> dict[str, Any]:
+                csrf_token: str = "", https: bool = False,
+                reauth_until: float | None = None) -> dict[str, Any]:
         guard = self._guard()
         metrics = collect_metrics(self.cpu)
         peers = fetch_peers(
@@ -197,6 +365,15 @@ class PortalApp:
             "allow_actions": bool(self.cfg.get("allow_actions")),
             "features": self.features(),
             "csrf_token": csrf_token,
+            # 🔐 HTTPS 判定と Cookie Secure・再認証期限
+            # 💡 更新確認は summary をブロックしないため含めない
+            "security": {
+                "https": bool(https),
+                "cookie_secure": bool(
+                    self.cfg.get("cookie_secure") or https),
+                "reauth_until": (int(reauth_until)
+                                 if reauth_until else None),
+            },
         }
 
 
@@ -346,6 +523,34 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                              "message": "CSRF トークンが不正です"})
             return False
 
+        def _is_https(self) -> bool:
+            # 🌐 リバースプロキシ経由の HTTPS 判定
+            forwarded = self.headers.get("X-Forwarded-Proto", "")
+            first = forwarded.split(",", 1)[0].strip().lower()
+            return first == "https"
+
+        def _cookie_secure(self) -> bool:
+            # 🔐 設定 true、または HTTPS 経由なら Secure を付ける
+            return bool(app.cfg.get("cookie_secure")
+                        or self._is_https())
+
+        def _reauth_ok(self) -> bool:
+            session = self._session()
+            if not session:
+                return False
+            until = session.get("reauth_until")
+            return isinstance(until, (int, float)) \
+                and until > time.time()
+
+        def _require_reauth(self) -> bool:
+            if self._reauth_ok():
+                return True
+            self._json(403, {
+                "error": "reauth_required",
+                "message": "再認証が必要です"
+                           "（パスワードを再入力してください）"})
+            return False
+
         # 📌 GET
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
@@ -381,7 +586,28 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 via_token = self._api_token_ok() and not self._session()
                 self._json(200, app.summary(
                     include_peers=not via_token,
-                    csrf_token="" if via_token else csrf))
+                    csrf_token="" if via_token else csrf,
+                    https=self._is_https(),
+                    reauth_until=session.get("reauth_until")
+                    if not via_token else None))
+                return
+            if path == "/api/v1/audit":
+                # 🔐 監査ログはセッション必須（API トークン不可）
+                if not self._session():
+                    self._json(401, {
+                        "error": "unauthorized",
+                        "message": "ログインが必要です"})
+                    return
+                try:
+                    limit = int(query.get("limit", ["100"])[0])
+                except ValueError:
+                    limit = 100
+                entries = app.audit_entries(limit)
+                self._json(200, {"entries": entries,
+                                 "count": len(entries)})
+                return
+            if path == "/api/v1/update-check":
+                self._json(200, app.update_check())
                 return
             if path == "/api/v1/overview":
                 # 🔐 summary と同じ認証（セッション or トークン）
@@ -399,18 +625,34 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                                  "ports": listening_ports()})
                 return
             if path == "/api/v1/services":
-                services = [service_status(u)
-                            for u in app.cfg.get("services", [])]
+                services = []
+                for entry in app.service_settings():
+                    status = service_status(entry["unit"])
+                    expected = entry.get("expected", "running")
+                    if expected == "stopped":
+                        # 💡 failed は「止まっているのが正常」とは言えない
+                        ok = status["active_state"] == "inactive"
+                    else:
+                        ok = status["active_state"] == "active"
+                    services.append({
+                        **status,
+                        "expected": expected,
+                        "label": entry.get("label") or entry["unit"],
+                        "ok": ok,
+                    })
                 self._json(200, {
                     "services": services,
                     "failed_units": failed_units(),
+                    "failed_units_by_type": failed_units_by_type(),
                     "allow_actions": bool(app.cfg.get("allow_actions")),
                 })
                 return
             if path.startswith("/api/v1/services/") \
                     and path.endswith("/logs"):
                 unit = unquote(path[len("/api/v1/services/"):-len("/logs")])
-                if unit not in app.cfg.get("services", []):
+                # 💡 services は正規化済みテーブル一覧のため unit で照合
+                if unit not in {e["unit"]
+                                for e in app.service_settings()}:
                     self._json(404, {"error": "not_configured",
                                      "message": "設定済みサービスではありません"})
                     return
@@ -436,7 +678,16 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 except ValueError:
                     hours = 24.0
                 hours = max(0.1, min(hours, 24 * 31))
-                self._json(200, {"samples": app.history.query(hours)})
+                try:
+                    max_points = int(
+                        query.get("max_points", ["240"])[0])
+                except ValueError:
+                    max_points = 240
+                max_points = max(10, min(max_points, 1000))
+                samples = app.history.query(
+                    hours, max_points=max_points)
+                self._json(200, {"samples": samples,
+                                 "stats": history_stats(samples)})
                 return
             if path.startswith("/api/v1/terminal/"):
                 self._handle_terminal_get(path, query)
@@ -614,9 +865,14 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                     return
                 app.terminal.close_owner(self._owner())
                 app.sessions.destroy(self._session_token())
+                secure = "; Secure" if self._cookie_secure() else ""
                 self._json(200, {"ok": True}, {
                     "Set-Cookie": f"{SESSION_COOKIE}=; Path=/; "
-                                  "HttpOnly; SameSite=Lax; Max-Age=0"})
+                                  f"HttpOnly; SameSite=Lax{secure}; "
+                                  "Max-Age=0"})
+                return
+            if path == "/api/v1/reauth":
+                self._handle_reauth()
                 return
             if path.startswith("/api/v1/services/") \
                     and path.endswith("/action"):
@@ -637,11 +893,60 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 return
             self._json(404, {"error": "not_found"})
 
+        # 🔐 再認証（危険操作の直前確認）
+        def _handle_reauth(self) -> None:
+            if not self._session():
+                self._json(401, {"error": "unauthorized",
+                                 "message": "ログインが必要です"})
+                return
+            if not self._require_csrf():
+                return
+            client = self._client()
+            if app.reauth_limiter.is_blocked(client):
+                app.audit({"event": "reauth_failure",
+                           "client": client,
+                           "reason": "rate_limited"})
+                self._json(429, {
+                    "error": "too_many_attempts",
+                    "message": "試行回数が多すぎます。"
+                               "しばらく待ってから再試行してください。"})
+                return
+            payload = self._json_body()
+            if payload is None:
+                return
+            password = payload.get("password", "")
+            if not isinstance(password, str):
+                password = ""
+            if verify_password(password,
+                               str(app.cfg["password_hash"])):
+                until = app.sessions.mark_reauth(
+                    self._session_token(), REAUTH_TTL_SECONDS)
+                if until is None:
+                    self._json(401, {"error": "unauthorized",
+                                     "message": "ログインが必要です"})
+                    return
+                app.reauth_limiter.record_success(client)
+                app.audit({"event": "reauth_success",
+                           "client": client})
+                self._json(200, {"ok": True,
+                                 "reauth_until": int(until),
+                                 "expires_in": REAUTH_TTL_SECONDS})
+                return
+            app.reauth_limiter.record_failure(client)
+            app.audit({"event": "reauth_failure", "client": client})
+            self._json(401, {
+                "error": "invalid_password",
+                "message": "パスワードが正しくありません。"})
+
         # 📌 ターミナル（POST）
         def _handle_terminal_post(self, path: str) -> None:
             if not self._require_feature("terminal"):
                 return
             if not self._require_csrf():
+                return
+            # 🔐 セッション作成だけ再認証必須（入力等は対象外）
+            if path == "/api/v1/terminal/sessions" \
+                    and not self._require_reauth():
                 return
             payload = self._json_body()
             if payload is None:
@@ -825,6 +1130,12 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 return
             if not self._require_csrf():
                 return
+            # 🔐 再起動／シャットダウン／キャンセルは再認証必須
+            if path in ("/api/v1/power/reboot",
+                        "/api/v1/power/shutdown",
+                        "/api/v1/power/cancel") \
+                    and not self._require_reauth():
+                return
             payload = self._json_body()
             if payload is None:
                 return
@@ -887,7 +1198,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 app.limiter.record_success(client)
                 token, _csrf = app.sessions.create()
                 max_age = int(float(app.cfg["session_ttl_seconds"]))
-                secure = "; Secure" if app.cfg.get("cookie_secure") else ""
+                secure = "; Secure" if self._cookie_secure() else ""
                 self._redirect("/", {
                     "Set-Cookie": f"{SESSION_COOKIE}={token}; Path=/; "
                                   f"HttpOnly; SameSite=Lax{secure}; "
@@ -913,7 +1224,8 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                     "message": "サービス操作は無効です"
                                "（allow_actions = true が必要です）"})
                 return
-            if unit not in app.cfg.get("services", []):
+            entries = {e["unit"]: e for e in app.service_settings()}
+            if unit not in entries:
                 app.audit({"event": "action_denied", "unit": unit,
                            "client": client, "reason": "not_configured"})
                 self._json(404, {"error": "not_configured",
@@ -944,6 +1256,26 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             if action not in ("start", "stop", "restart"):
                 self._json(400, {"error": "invalid_action",
                                  "message": "操作は start/stop/restart のみです"})
+                return
+            # 🔐 意図的停止サービスは起動させず、自滅操作も塞ぐ
+            if entries[unit].get("expected") == "stopped" \
+                    and action != "stop":
+                app.audit({"event": "action_denied", "unit": unit,
+                           "client": client,
+                           "reason": "expected_stopped"})
+                self._json(403, {
+                    "error": "expected_stopped",
+                    "message": "意図的停止として設定された"
+                               "サービスは起動できません"})
+                return
+            if unit == "serverportal.service" or (
+                    unit == "tailscaled.service" and action == "stop"):
+                app.audit({"event": "action_denied", "unit": unit,
+                           "client": client, "reason": "protected"})
+                self._json(403, {
+                    "error": "protected_unit",
+                    "message": "管理経路を失う操作のため"
+                               "Portal からは実行できません"})
                 return
             success, message = service_action(unit, action)
             app.audit({"event": "action", "unit": unit, "action": action,

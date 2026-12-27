@@ -85,8 +85,25 @@ class SessionStore:
             self._sessions[token] = {
                 "csrf": csrf,
                 "expires_at": time.time() + self._ttl,
+                # 🔐 再認証の有効期限（未実施は None）
+                "reauth_until": None,
             }
         return token, csrf
+
+    def mark_reauth(self, token: str | None,
+                    ttl_seconds: float = 300) -> float | None:
+        """セッションに再認証の有効期限を記録し、その期限を返す。"""
+        if not token:
+            return None
+        until = time.time() + ttl_seconds
+        with self._lock:
+            session = self._sessions.get(token)
+            if session is None \
+                    or session["expires_at"] < time.time():
+                self._sessions.pop(token, None)
+                return None
+            session["reauth_until"] = until
+            return until
 
     def get(self, token: str | None) -> dict[str, Any] | None:
         if not token:

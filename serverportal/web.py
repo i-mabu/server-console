@@ -308,6 +308,32 @@ background:currentColor;flex:none}
 .port-chip{display:inline-block;font-family:var(--mono);font-size:.8rem;
 background:var(--surface-2);border:1px solid var(--line);
 border-radius:8px;padding:.22rem .55rem;margin:.14rem .1rem}
+/* 📌 取得失敗・控えめな注意・更新確認 */
+.fetch-errors{color:var(--warn);font-size:.82rem;margin:-.4rem .2rem 0}
+.fetch-errors[hidden],.small-note[hidden]{display:none}
+.small-note{color:var(--muted);font-size:.84rem;margin:-.4rem .2rem 0}
+.small-note a{color:var(--accent);font-weight:600}
+.period-toggle{display:inline-flex;gap:.3rem;flex-wrap:wrap}
+.period-toggle button{min-height:36px;padding:.3rem .7rem;font-size:.83rem}
+.period-toggle button[aria-pressed="true"]{background:var(--accent);
+color:#fff;border-color:transparent}
+.history-stats{color:var(--muted);font-size:.84rem;margin:.55rem 0 0;
+font-variant-numeric:tabular-nums}
+.history-stats .warn{font-weight:700}
+details.packages{margin-top:.9rem;font-size:.88rem;color:var(--muted)}
+details.packages summary{cursor:pointer;color:var(--accent);
+font-weight:600;padding:.25rem 0}
+details.packages ul{margin:.35rem 0;padding-left:1.2rem}
+details.packages li{margin:.18rem 0;overflow-wrap:anywhere}
+.modal.neutral{border-color:var(--accent)}
+.modal.neutral h2{color:var(--text)}
+.modal .error-text{color:var(--ng);font-size:.88rem;font-weight:600;
+margin:.7rem 0 0}
+.modal .error-text[hidden]{display:none}
+.password-row{display:flex;gap:.45rem;align-items:stretch}
+.password-row input{flex:1;min-width:0}
+.audit-kind{white-space:nowrap;font-weight:600}
+.metric.alert-card{border-color:var(--warn);border-width:1.5px}
 /*
  * 🎨 状態表示
  */
@@ -423,6 +449,9 @@ thead th,tbody td{padding:.5rem .55rem}}
 </header>
 <main>
 <div class="banner" id="banner" role="alert">状態を確認中…</div>
+<p class="fetch-errors" id="fetch-errors" role="status" aria-live="polite" hidden></p>
+<p class="small-note" id="security-note" hidden></p>
+<p class="small-note" id="update-check" role="status" aria-live="polite"></p>
 <nav class="tabs" role="tablist" aria-label="機能切替">
 <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>ダッシュボード</button>
 <button type="button" role="tab" data-tab="terminal" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>ターミナル</button>
@@ -431,7 +460,7 @@ thead th,tbody td{padding:.5rem .55rem}}
 </nav>
 <div class="panel" id="panel-dashboard">
 <section class="card" aria-label="サーバー概要">
-<div class="section-head"><h2>サーバー概要</h2><span class="section-note" id="overview-note">ホストの素性と状態集計</span></div>
+<div class="section-head"><h2>サーバー概要</h2><span class="row"><span class="section-note" id="overview-note">ホストの素性と状態集計</span><button class="sub" id="ip-mask-toggle" type="button" aria-pressed="true">公開IPを表示</button></span></div>
 <div id="overview"><p class="loading">読み込み中…</p></div>
 </section>
 <section class="card power" aria-label="電源コマンド">
@@ -441,8 +470,14 @@ thead th,tbody td{padding:.5rem .55rem}}
 <section class="grid" id="metrics" aria-label="主要指標"></section>
 <section class="card">
 <div class="section-head"><h2>履歴グラフ</h2>
-<p class="legend"><span><i style="background:var(--chart-cpu)"></i>CPU%</span><span><i style="background:var(--chart-memory)"></i>メモリ%</span><span><i style="background:var(--chart-disk)"></i>ディスク%</span></p></div>
-<canvas id="chart" width="1000" height="360" role="img" aria-label="直近24時間の CPU・メモリ・ディスク使用率グラフ"></canvas>
+<span class="row"><span class="period-toggle" role="group" aria-label="履歴の期間">
+<button class="sub" type="button" data-history-hours="24" aria-pressed="true">24時間</button>
+<button class="sub" type="button" data-history-hours="168" aria-pressed="false">7日</button>
+<button class="sub" type="button" data-history-hours="720" aria-pressed="false">30日</button>
+</span>
+<p class="legend"><span><i style="background:var(--chart-cpu)"></i>CPU%</span><span><i style="background:var(--chart-memory)"></i>メモリ%</span><span><i style="background:var(--chart-disk)"></i>ディスク%</span></p></span></div>
+<canvas id="chart" width="1000" height="360" role="img" aria-label="CPU・メモリ・ディスク使用率の履歴グラフ"></canvas>
+<p class="history-stats" id="history-stats"></p>
 </section>
 <section class="card">
 <div class="section-head"><h2>サービス</h2><span class="section-note">設定済みユニットと failed units</span></div>
@@ -463,8 +498,12 @@ thead th,tbody td{padding:.5rem .55rem}}
 <div class="scroll" id="processes"></div>
 </section>
 <section class="card">
-<div class="section-head"><h2>待ち受けポート</h2><span class="section-note">TCP / UDP</span></div>
+<div class="section-head"><h2>待ち受けポート</h2><span class="section-note">TCP / UDP・到達範囲つき</span></div>
 <div id="ports"></div>
+</section>
+<section class="card">
+<div class="section-head"><h2>監査ログ</h2><span class="section-note">直近の操作・認証イベント（新しい順）</span></div>
+<div id="audit"><p class="loading">読み込み中…</p></div>
 </section>
 </div>
 <div class="panel" id="panel-terminal" hidden>
@@ -504,12 +543,46 @@ thead th,tbody td{padding:.5rem .55rem}}
 </div>
 </div>
 </div>
+<div class="modal-overlay" id="reauth-modal" hidden>
+<div class="modal neutral" role="alertdialog" aria-modal="true" aria-labelledby="reauth-modal-title">
+<h2 id="reauth-modal-title">再認証が必要です</h2>
+<p class="muted">危険な操作の前に、パスワードをもう一度入力してください。成功すると元の操作を1回だけ再試行します。</p>
+<label for="reauth-password">パスワード</label>
+<div class="password-row">
+<input type="password" id="reauth-password" autocomplete="current-password">
+<button type="button" class="sub" id="reauth-password-toggle" aria-pressed="false" aria-label="パスワードを表示">表示</button>
+</div>
+<p class="error-text" id="reauth-error" role="alert" hidden></p>
+<div class="row">
+<button type="button" class="sub" id="reauth-cancel">やめる</button>
+<button type="button" id="reauth-submit">再認証して続ける</button>
+</div>
+</div>
+</div>
 </main>
 <script>
 "use strict";
 let csrfToken = "";
 let allowActions = false;
 let lastSamples = [];
+let lastOverview = null;
+let lastHistoryStats = null;
+let lastPorts = [];
+// 📌 履歴期間の選択を保持する
+let historyHours = 24;
+try {
+  const savedHours = Number(
+    localStorage.getItem("serverportal-history-hours"));
+  if ([24, 168, 720].indexOf(savedHours) >= 0) {
+    historyHours = savedHours;
+  }
+} catch (e) { /* 💡 保存できなくても既定の24時間で表示する */ }
+// 🔐 公開IPは既定でマスクし、選択を保持する
+let ipMasked = true;
+try {
+  ipMasked =
+    localStorage.getItem("serverportal-ip-masked") !== "0";
+} catch (e) { /* 💡 読めない場合はマスクしたままにする */ }
 // 📌 テーマ（自動 / ライト / ダーク）
 function currentTheme() {
   try {
@@ -542,6 +615,47 @@ document.getElementById("theme-toggle")
     applyTheme(next);
   });
 applyTheme(currentTheme());
+// 🔐 公開IPマスク切替（既定マスク・保持）
+function updateIpMaskButton() {
+  const btn = document.getElementById("ip-mask-toggle");
+  btn.textContent = ipMasked ? "公開IPを表示" : "公開IPを隠す";
+  btn.setAttribute("aria-pressed", String(ipMasked));
+  btn.setAttribute("aria-label", ipMasked
+    ? "公開IPはマスク中。押すと表示します"
+    : "公開IPを表示中。押すと隠します");
+}
+document.getElementById("ip-mask-toggle")
+  .addEventListener("click", function () {
+    ipMasked = !ipMasked;
+    try {
+      localStorage.setItem("serverportal-ip-masked",
+        ipMasked ? "1" : "0");
+    } catch (e) { /* 💡 保存できなくても表示は切り替える */ }
+    updateIpMaskButton();
+    if (lastOverview) renderOverview(lastOverview);
+  });
+updateIpMaskButton();
+// 📌 履歴期間切替（選択保持）
+function updateHistoryButtons() {
+  document.querySelectorAll("[data-history-hours]")
+    .forEach(function (btn) {
+      btn.setAttribute("aria-pressed",
+        String(Number(btn.dataset.historyHours) === historyHours));
+    });
+}
+document.querySelectorAll("[data-history-hours]")
+  .forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      historyHours = Number(btn.dataset.historyHours);
+      try {
+        localStorage.setItem("serverportal-history-hours",
+          String(historyHours));
+      } catch (e) { /* 💡 保存できなくても表示は切り替える */ }
+      updateHistoryButtons();
+      refreshHistory();
+    });
+  });
+updateHistoryButtons();
 function esc(value) {
   return String(value == null ? "" : value)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -564,6 +678,74 @@ function uptimeText(seconds) {
   const m = Math.floor(seconds % 3600 / 60);
   return d + "日 " + h + "時間 " + m + "分";
 }
+// 📌 通信速度（bps）を人間可読にする
+function bpsText(value) {
+  if (value == null || !isFinite(Number(value))) return "—";
+  const units = ["bps", "Kbps", "Mbps", "Gbps", "Tbps"];
+  let n = Number(value), i = 0;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i += 1; }
+  return (i === 0 ? String(Math.round(n)) : n.toFixed(1)) +
+    " " + units[i];
+}
+// 🔐 公開IPだけをマスクする（私設・tailnet・localhostはそのまま）
+function maskAddress(address) {
+  const raw = String(address == null ? "" : address);
+  if (!ipMasked || !raw) return raw;
+  const slash = raw.indexOf("/");
+  const ip = slash >= 0 ? raw.slice(0, slash) : raw;
+  const suffix = slash >= 0 ? raw.slice(slash) : "";
+  const v4 = ip.match(/^(\\d+)\\.(\\d+)\\.(\\d+)\\.(\\d+)$/);
+  if (v4) {
+    const a = Number(v4[1]), b = Number(v4[2]);
+    const nonPublic = a === 10 || a === 127 || a === 0 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127);
+    return nonPublic ? raw : a + ".•••.•••.•••" + suffix;
+  }
+  if (ip.indexOf(":") >= 0) {
+    const lower = ip.toLowerCase();
+    const first = lower.split(":")[0];
+    const nonPublic = lower === "::1" || lower === "::" ||
+      lower.indexOf("fe80:") === 0 ||
+      first.indexOf("fc") === 0 || first.indexOf("fd") === 0;
+    return nonPublic ? raw : first + ":•••" + suffix;
+  }
+  return raw;
+}
+// 📌 種別ごとの件数を並べる
+function countsByTypeText(byType) {
+  if (!byType || typeof byType !== "object") return "";
+  const order = ["service", "timer", "socket", "scope", "mount",
+    "path", "target", "slice", "device", "automount", "swap"];
+  const keys = Object.keys(byType).filter(function (key) {
+    return Number(byType[key]) > 0;
+  }).sort(function (a, b) {
+    const ai = order.indexOf(a), bi = order.indexOf(b);
+    if (ai < 0 && bi < 0) return a < b ? -1 : 1;
+    if (ai < 0) return 1;
+    if (bi < 0) return -1;
+    return ai - bi;
+  });
+  return keys.map(function (key) {
+    return key + " " + Number(byType[key]) + "件";
+  }).join(" / ");
+}
+// 📌 監査・イベント時刻の表示
+function eventTimeText(value) {
+  if (value == null || value === "") return "—";
+  let date = null;
+  if (typeof value === "number") {
+    date = new Date(value < 100000000000 ? value * 1000 : value);
+  } else {
+    const parsed = Date.parse(String(value));
+    if (!isNaN(parsed)) date = new Date(parsed);
+  }
+  if (!date || isNaN(date.getTime())) return String(value);
+  return date.toLocaleString([], {month: "numeric", day: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit"});
+}
 async function api(path, options) {
   const res = await fetch(path, options || {});
   if (res.status === 401) { location.href = "/login"; throw new Error("unauthorized"); }
@@ -576,10 +758,12 @@ function metricLevel(percent, warnAt, ngAt) {
   if (percent >= (warnAt || 75)) return "level-warn";
   return "";
 }
-function metricCard(label, value, sub, percent, small, warnAt, ngAt) {
+function metricCard(label, value, sub, percent, small, warnAt, ngAt,
+    extraClass) {
   const width = percent == null ? 0 : Math.max(0, Math.min(100, percent));
   const level = metricLevel(percent, warnAt, ngAt);
-  return '<div class="card metric ' + level + '"><div class="label">' +
+  return '<div class="card metric ' + level +
+    (extraClass ? " " + extraClass : "") + '"><div class="label">' +
     esc(label) + '</div><div class="value' + (small ? " small" : "") +
     '">' + esc(value) + '</div><div class="sub">' +
     esc(sub || "") + '</div><div class="bar" role="progressbar" ' +
@@ -587,39 +771,62 @@ function metricCard(label, value, sub, percent, small, warnAt, ngAt) {
     'aria-valuemax="100" aria-valuenow="' + Math.round(width) +
     '"><i style="width:' + width + '%"></i></div></div>';
 }
+// 🌊 ネットワーク（速度表示・無通信の仮想IFは非表示・loは集約側）
 function networkCard(network) {
-  const ifaces = (network || []).filter(function (n) {
-    return n.name !== "lo";
+  const all = network || [];
+  const isLoopback = function (n) {
+    return n.loopback || n.name === "lo";
+  };
+  const hasTraffic = function (n) {
+    return Number(n.rx_bytes || 0) > 0 ||
+      Number(n.tx_bytes || 0) > 0 ||
+      Number(n.rx_bps || 0) > 0 || Number(n.tx_bps || 0) > 0;
+  };
+  const ifaces = all.filter(function (n) {
+    return !isLoopback(n) && !(n.virtual && !hasTraffic(n));
   });
+  const loopbacks = all.filter(isLoopback);
   const primary = ifaces.filter(function (n) { return !n.virtual; });
   const virtual = ifaces.filter(function (n) { return n.virtual; });
   const shown = (primary.length ? primary : virtual).slice(0, 3);
   const rest = ifaces.filter(function (n) {
     return shown.indexOf(n) < 0;
-  });
-  let sub = shown.length
-    ? "<div>受信 " + bytes(shown[0].rx_bytes) + " / 送信 " +
-      bytes(shown[0].tx_bytes) + "</div>" : "";
+  }).concat(loopbacks);
+  const line = function (n) {
+    return "受信 " + bpsText(n.rx_bps) + " / 送信 " +
+      bpsText(n.tx_bps) + "（累計 受信 " + bytes(n.rx_bytes) +
+      " / 送信 " + bytes(n.tx_bytes) + "）";
+  };
+  let sub = shown.length ? "<div>" + line(shown[0]) + "</div>" : "";
   sub += shown.slice(1).map(function (n) {
     return '<div class="net-row"><span class="ifname">' + esc(n.name) +
-      "</span><span>受信 " + bytes(n.rx_bytes) + " / 送信 " +
-      bytes(n.tx_bytes) + "</span></div>";
+      "</span><span>" + line(n) + "</span></div>";
   }).join("");
   if (rest.length) {
-    const rx = rest.reduce(function (a, n) { return a + n.rx_bytes; }, 0);
-    const tx = rest.reduce(function (a, n) { return a + n.tx_bytes; }, 0);
+    const rx = rest.reduce(function (a, n) {
+      return a + Number(n.rx_bytes || 0);
+    }, 0);
+    const tx = rest.reduce(function (a, n) {
+      return a + Number(n.tx_bytes || 0);
+    }, 0);
+    const rxBps = rest.reduce(function (a, n) {
+      return a + Number(n.rx_bps || 0);
+    }, 0);
+    const txBps = rest.reduce(function (a, n) {
+      return a + Number(n.tx_bps || 0);
+    }, 0);
     sub += '<details class="net"><summary>その他 ' + rest.length +
-      " IF（仮想含む）受信 " + bytes(rx) + " / 送信 " + bytes(tx) +
-      "</summary>" + rest.map(function (n) {
+      " IF（仮想・lo含む）受信 " + bpsText(rxBps) + " / 送信 " +
+      bpsText(txBps) + "（累計 受信 " + bytes(rx) + " / 送信 " +
+      bytes(tx) + "）</summary>" + rest.map(function (n) {
         return '<div class="net-row"><span class="ifname">' +
-          esc(n.name) + "</span><span>受信 " + bytes(n.rx_bytes) +
-          " / 送信 " + bytes(n.tx_bytes) + "</span></div>";
+          esc(n.name) + "</span><span>" + line(n) + "</span></div>";
       }).join("") + "</details>";
   }
   return '<div class="card metric wide level-none"><div class="label">' +
-    'ネットワーク（累計）</div><div class="value small">' +
+    'ネットワーク（通信速度）</div><div class="value small">' +
     esc(shown.length ? shown[0].name : "—") +
-    '</div><div class="sub">' + (sub || "累計") + "</div></div>";
+    '</div><div class="sub">' + (sub || "通信速度") + "</div></div>";
 }
 function overviewItem(label, valueHtml) {
   return '<div class="row-item"><dt>' + esc(label) + "</dt><dd>" +
@@ -630,6 +837,7 @@ function featureChip(label, enabled) {
     esc(label) + (enabled ? " 有効" : " 無効") + "</span>";
 }
 function renderOverview(o) {
+  lastOverview = o || null;
   const box = document.getElementById("overview");
   if (!o) {
     box.innerHTML = '<p class="empty">概要を取得できませんでした。</p>';
@@ -688,7 +896,8 @@ function renderOverview(o) {
     ifaces.slice(0, 4).forEach(function (n) {
       network += overviewItem(n.name,
         '<span class="mono">' +
-        esc((n.addresses || []).join(", ") || "アドレスなし") +
+        esc((n.addresses || []).map(maskAddress).join(", ") ||
+          "アドレスなし") +
         "</span>");
     });
     if (ifaces.length > 4) {
@@ -703,13 +912,19 @@ function renderOverview(o) {
       esc(o.virtual_interface_count) + " 件（集約）");
   }
   const systemd = o.systemd || {};
+  const failedByType = countsByTypeText(systemd.failed_units_by_type);
+  const unitsByType = countsByTypeText(systemd.by_type);
   network += overviewItem("systemd",
     systemd.available
       ? esc(systemd.running_units) + " 稼働 / " +
         esc(systemd.total_units) + " ユニット" +
+        (unitsByType
+          ? '<span class="sub">' + esc(unitsByType) + "</span>" : "") +
         (systemd.failed_units
           ? '<span class="sub ng">failed ' +
-            esc(systemd.failed_units) + " 件</span>" : "")
+            esc(systemd.failed_units) + " 件" +
+            (failedByType ? "（" + esc(failedByType) + "）" : "") +
+            "</span>" : "")
       : "取得不可");
   const docker = o.docker || {};
   let dockerText;
@@ -766,6 +981,32 @@ function renderOverview(o) {
     featureChip("電源", features.power) +
     featureChip("シャットダウン", features.power_shutdown) +
     "</span></dd></div>";
+  // 📦 apt更新・再起動対象パッケージ（折りたたみ）
+  const packages = updates.packages || [];
+  const rebootPackages = updates.reboot_packages || [];
+  let packagesHtml = "";
+  if (packages.length || rebootPackages.length) {
+    packagesHtml = '<details class="packages"><summary>' +
+      "更新パッケージ一覧（" + packages.length + " 件）" +
+      (rebootPackages.length
+        ? "・再起動対象 " + rebootPackages.length + " 件" : "") +
+      "</summary>";
+    if (packages.length) {
+      packagesHtml += "<ul>" + packages.map(function (pkg) {
+        const name = typeof pkg === "string" ? pkg : pkg.name;
+        const version = typeof pkg === "string" ? "" : pkg.version;
+        return "<li><code>" + esc(name || "—") + "</code>" +
+          (version ? " " + esc(version) : "") + "</li>";
+      }).join("") + "</ul>";
+    }
+    if (rebootPackages.length) {
+      packagesHtml += '<p class="warn">再起動対象: ' +
+        rebootPackages.map(function (pkg) {
+          return esc(typeof pkg === "string" ? pkg : pkg.name);
+        }).join(", ") + "</p>";
+    }
+    packagesHtml += "</details>";
+  }
   box.innerHTML = '<div class="overview-grid">' +
     '<div class="overview-group"><h3>システム</h3><dl>' + system +
     "</dl></div>" +
@@ -774,7 +1015,7 @@ function renderOverview(o) {
     '<div class="overview-group"><h3>ネットワーク・基盤</h3><dl>' +
     network + "</dl></div>" +
     '<div class="overview-group"><h3>状態集計</h3><dl>' + status +
-    "</dl></div></div>";
+    "</dl></div></div>" + packagesHtml;
 }
 function renderMetrics(m) {
   document.title = "ServerPortal — " + (m.hostname || "");
@@ -783,13 +1024,20 @@ function renderMetrics(m) {
   const load = (m.load || []).map(function (v) {
     return v == null ? "—" : Number(v).toFixed(2);
   }).join(" / ");
+  const stats = lastHistoryStats || {};
+  const memoryWarn = Boolean(stats.memory_warn) ||
+    (m.memory.percent != null && m.memory.percent >= 80);
+  const swapRising = Boolean(stats.swap_rising);
   document.getElementById("metrics").innerHTML =
     metricCard("CPU", pct(m.cpu_percent), (m.cpu_count || "—") + " コア", m.cpu_percent) +
     metricCard("メモリ", pct(m.memory.percent),
-      bytes(m.memory.used) + " / " + bytes(m.memory.total), m.memory.percent) +
+      bytes(m.memory.used) + " / " + bytes(m.memory.total) +
+      (memoryWarn ? "（80%警告）" : ""), m.memory.percent,
+      false, 80, 90, memoryWarn ? "alert-card level-warn" : "") +
     metricCard("swap", pct(m.swap.percent),
-      bytes(m.swap.used) + " / " + bytes(m.swap.total), m.swap.percent,
-      false, 70, 90) +
+      bytes(m.swap.used) + " / " + bytes(m.swap.total) +
+      (swapRising ? "（増加傾向）" : ""), m.swap.percent,
+      false, 70, 90, swapRising ? "alert-card level-warn" : "") +
     metricCard("ディスク /", m.disk ? pct(m.disk.percent) : "—",
       m.disk ? bytes(m.disk.used) + " / " + bytes(m.disk.total) : "",
       m.disk ? m.disk.percent : null) +
@@ -870,21 +1118,62 @@ function drawChart(samples) {
   const endText = fmt(t1);
   ctx.fillText(endText, w - padR - ctx.measureText(endText).width, h - 8);
 }
+// 📌 履歴統計（メモリ警告・swap増加傾向）
+function renderHistory(history) {
+  const stats = (history && history.stats) || {};
+  lastHistoryStats = stats;
+  drawChart((history && history.samples) || []);
+  const box = document.getElementById("history-stats");
+  const label = historyHours === 24 ? "24時間" :
+    (historyHours === 168 ? "7日" : "30日");
+  let html = esc(label) + "の集計: メモリ平均 " +
+    pct(stats.memory_avg) + " / 最大 " + pct(stats.memory_max);
+  if (stats.swap_delta != null) {
+    html += " / swap増減 " +
+      (stats.swap_delta > 0 ? "+" : "") + pct(stats.swap_delta);
+  }
+  if (stats.memory_warn) {
+    html += ' <span class="warn">メモリ80%警告</span>';
+  }
+  if (stats.swap_rising) {
+    html += ' <span class="warn">swap増加傾向</span>';
+  }
+  box.innerHTML = html;
+}
+async function refreshHistory() {
+  try {
+    const history = await api(
+      "/api/v1/history?hours=" + historyHours);
+    renderHistory(history);
+  } catch (e) {
+    document.getElementById("history-stats").textContent =
+      "履歴を取得できませんでした。";
+  }
+}
+// 📌 サービス一覧（意図的停止は分けて表示）
 function renderServices(data) {
   allowActions = Boolean(data.allow_actions);
   const box = document.getElementById("services");
-  if (!data.services.length) {
-    box.innerHTML = '<p class="empty">設定済みサービスはありません。' +
-      '設定ファイルの services にユニット名を追加すると表示されます。</p>';
-  } else {
+  const services = data.services || [];
+  const tableHtml = function (list) {
     let html = '<div class="scroll"><table><thead><tr><th scope=col>サービス</th>' +
       '<th scope=col>状態</th><th scope=col>説明</th><th scope=col>操作</th></tr></thead><tbody>';
-    data.services.forEach(function (s) {
-      const cls = s.active_state === "active" ? "ok" :
-        (s.active_state === "failed" ? "ng" : "warn");
-      html += "<tr><td>" + esc(s.unit) + '</td><td><span class="badge ' +
-        cls + '">' + esc(s.active_state) + " " + esc(s.sub_state) +
-        '</span></td><td class="desc" title="' + esc(s.description) +
+    list.forEach(function (s) {
+      const intentional = s.expected === "stopped";
+      const notOk = s.ok === false;
+      const cls = notOk ? "ng" :
+        (s.active_state === "active" ? "ok" :
+          (intentional ? "plain" :
+            (s.active_state === "failed" ? "ng" : "warn")));
+      const stateLabel = intentional && !notOk
+        ? "意図的停止"
+        : s.active_state + " " + (s.sub_state || "");
+      html += "<tr><td>" + esc(s.unit) +
+        (s.label ? '<div class="muted">' + esc(s.label) + "</div>" : "") +
+        '</td><td><span class="badge ' + cls + '">' +
+        esc(stateLabel) + "</span>" +
+        (notOk ? ' <span class="badge ng">要確認</span>' : "") +
+        '</td><td class="desc" title="' + esc(s.description) +
         '">' + esc(s.description) + "</td><td>";
       html += '<button class="sub" data-log="' + esc(s.unit) +
         '" type="button">ログ</button>';
@@ -898,14 +1187,35 @@ function renderServices(data) {
       }
       html += "</td></tr>";
     });
-    box.innerHTML = html + "</tbody></table></div>";
+    return html + "</tbody></table></div>";
+  };
+  if (!services.length) {
+    box.innerHTML = '<p class="empty">設定済みサービスはありません。' +
+      '設定ファイルの services にユニット名を追加すると表示されます。</p>';
+  } else {
+    const normal = services.filter(function (s) {
+      return s.expected !== "stopped";
+    });
+    const stopped = services.filter(function (s) {
+      return s.expected === "stopped";
+    });
+    let html = normal.length ? tableHtml(normal) :
+      '<p class="empty">稼働予定のサービスはありません。</p>';
+    if (stopped.length) {
+      html += "<h3>意図的停止（" + stopped.length + " 件）</h3>" +
+        tableHtml(stopped);
+    }
+    box.innerHTML = html;
   }
   const failed = data.failed_units || [];
+  const failedByType = countsByTypeText(data.failed_units_by_type);
   document.getElementById("failed").innerHTML = failed.length ?
     '<p class="state-box ng" style="margin-top:.8rem">failed units: ' +
-      esc(failed.join(", ")) + "</p>" :
+      esc(failed.join(", ")) +
+      (failedByType ? "（" + esc(failedByType) + "）" : "") + "</p>" :
     '<p class="muted" style="margin-top:.8rem">' +
-      "failed units はありません。</p>";
+      "failed units はありません" +
+      (failedByType ? "（" + esc(failedByType) + "）" : "") + "。</p>";
   box.querySelectorAll("[data-log]").forEach(function (btn) {
     btn.addEventListener("click", function () { showLogs(btn.dataset.log); });
   });
@@ -970,16 +1280,103 @@ function renderGuard(guard) {
     });
     html += "</tbody></table></div>";
   }
-  const events = (guard.events || []).slice(-10).reverse();
+  const events = (guard.events || []).slice(-20).reverse();
+  html += "<h3>Guardイベント履歴（新しい順）</h3>";
   if (events.length) {
-    html += '<h3>直近イベント</h3><ul class="events">';
+    html += '<div class="scroll"><table><thead><tr><th scope=col>時刻</th>' +
+      '<th scope=col>種別</th><th scope=col>内容</th></tr></thead><tbody>';
     events.forEach(function (e) {
-      html += "<li>" + esc(e.time || "") + " " + esc(e.event || "") + " " +
-        esc(e.check || "") + " — " + esc(e.detail || "") + "</li>";
+      html += "<tr><td class=nowrap>" +
+        esc(eventTimeText(e.time || e.ts || e.at)) +
+        '</td><td class="audit-kind">' +
+        esc(e.event || e.type || e.kind || "—") +
+        "</td><td>" +
+        esc([e.check, e.detail || e.message]
+          .filter(Boolean).join(" — ")) + "</td></tr>";
     });
-    html += "</ul>";
+    html += "</tbody></table></div>";
+  } else {
+    html += '<p class="empty">Guardイベントはまだありません。</p>';
   }
   box.innerHTML = html;
+}
+// 🔐 監査ログ（新しい順・全てエスケープ）
+function renderAudit(data) {
+  const box = document.getElementById("audit");
+  const entries = (data && data.entries) || [];
+  if (!entries.length) {
+    box.innerHTML = '<p class="empty">監査ログはまだありません。</p>';
+    return;
+  }
+  let html = '<div class="scroll"><table><thead><tr><th scope=col>時刻</th>' +
+    '<th scope=col>種別</th><th scope=col>内容</th></tr></thead><tbody>';
+  entries.forEach(function (entry) {
+    const e = entry && typeof entry === "object" ? entry : {};
+    const kind = e.event || e.type || e.action || e.kind || "—";
+    const detail = e.detail || e.message || e.description || "";
+    const extras = ["user", "actor", "ip", "result", "target",
+      "unit", "path"].filter(function (key) {
+        return e[key] != null && e[key] !== "";
+      }).map(function (key) {
+        return key + ": " + e[key];
+      }).join(" / ");
+    const fallback = detail || extras ? "" :
+      Object.keys(e).filter(function (key) {
+        return ["time", "ts", "at", "created_at", "event", "type",
+          "action", "kind"].indexOf(key) < 0;
+      }).map(function (key) {
+        const value = e[key];
+        return key + ": " + (value && typeof value === "object"
+          ? JSON.stringify(value) : value);
+      }).join(" / ");
+    html += "<tr><td class=nowrap>" +
+      esc(eventTimeText(e.time || e.ts || e.at || e.created_at)) +
+      '</td><td class="audit-kind">' + esc(kind) + "</td><td>" +
+      esc([detail, extras, fallback].filter(Boolean).join(" — ") ||
+        "—") + "</td></tr>";
+  });
+  box.innerHTML = html + "</tbody></table></div>";
+}
+// 📌 更新確認（新しい版はバッジ＋リンク、未設定・失敗は控えめ）
+function renderUpdateCheck(data) {
+  const box = document.getElementById("update-check");
+  if (!data || !data.configured) {
+    box.textContent = "更新確認は未設定です。";
+    return;
+  }
+  if (data.error) {
+    box.textContent = "更新確認に失敗しました（" + data.error + "）。";
+    return;
+  }
+  if (data.available) {
+    let link = "";
+    try {
+      const url = new URL(String(data.url || ""));
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        link = ' <a href="' + esc(url.href) +
+          '" target="_blank" rel="noopener noreferrer">リリースを見る</a>';
+      }
+    } catch (e) { /* 💡 不正なURLはリンクにしない */ }
+    box.innerHTML = '<span class="badge warn">新しい版があります</span> ' +
+      esc(data.current || "—") + " → " + esc(data.latest || "—") + link;
+    return;
+  }
+  box.textContent = "最新版です（" + (data.current || "—") + "）。";
+}
+// 🔐 HTTPSでない場合の控えめな注意
+function renderSecurityNote(summary) {
+  const box = document.getElementById("security-note");
+  const security = (summary && summary.security) || {};
+  if (security.https === false) {
+    box.hidden = false;
+    box.textContent = "注意: HTTPS 接続ではありません。" +
+      "信頼できるネットワーク（tailnet等）からのみ利用してください" +
+      (security.cookie_secure === false
+        ? "（Cookie の Secure 属性も無効です）" : "") + "。";
+  } else {
+    box.hidden = true;
+    box.textContent = "";
+  }
 }
 function renderPeers(peers) {
   const box = document.getElementById("peers");
@@ -1020,27 +1417,61 @@ function renderPeers(peers) {
 }
 function renderProcesses(processes) {
   let html = "<table><thead><tr><th scope=col class=num>PID</th><th scope=col>名前</th><th scope=col class=num>メモリ</th>" +
-    "<th scope=col>コマンド</th></tr></thead><tbody>";
+    "<th scope=col>ユニット</th><th scope=col>コマンド</th></tr></thead><tbody>";
   (processes || []).forEach(function (p) {
     html += '<tr><td class="num">' + esc(p.pid) +
       '</td><td class="nowrap">' + esc(p.name) +
       '</td><td class="num">' + bytes(p.rss_bytes) +
+      '</td><td class="mono">' + esc(p.unit || "—") +
       '</td><td class="cmd" title="' + esc(p.command) + '">' +
       esc(p.command) + "</td></tr>";
   });
   document.getElementById("processes").innerHTML = html + "</tbody></table>";
 }
-function renderPorts(ports) {
-  document.getElementById("ports").innerHTML = (ports || []).length ?
-    (ports.map(function (p) {
-      return '<span class="port-chip">' + esc(p.protocol) + "/" +
-        esc(p.port) + "</span>";
-    }).join(" ")) :
-    '<p class="empty">待ち受けポートを取得できませんでした。</p>';
+// 📌 待ち受けポート（範囲つきテーブル・公開は警告色）
+function portScopeBadge(scope) {
+  const labels = {public: ["公開", "ng"], tailnet: ["tailnet", "ok"],
+    localhost: ["localhost", "plain"], private: ["私設", "warn"]};
+  const pair = labels[scope] || [scope || "不明", "plain"];
+  return '<span class="badge ' + pair[1] + '">' + esc(pair[0]) +
+    "</span>";
 }
-function renderBanner(summary, services, power) {
+function renderPorts(ports) {
+  lastPorts = ports || [];
+  const box = document.getElementById("ports");
+  if (!lastPorts.length) {
+    box.innerHTML =
+      '<p class="empty">待ち受けポートを取得できませんでした。</p>';
+    return;
+  }
+  const order = {public: 0, private: 1, tailnet: 2, localhost: 3};
+  const sorted = lastPorts.slice().sort(function (a, b) {
+    const scopeDiff = (order[a.scope] == null ? 9 : order[a.scope]) -
+      (order[b.scope] == null ? 9 : order[b.scope]);
+    return scopeDiff || Number(a.port || 0) - Number(b.port || 0);
+  });
+  let html = '<div class="scroll"><table><thead><tr>' +
+    '<th scope=col>ポート</th><th scope=col>範囲</th>' +
+    '<th scope=col>アドレス</th><th scope=col>プロセス</th>' +
+    '<th scope=col>ユニット</th></tr></thead><tbody>';
+  sorted.forEach(function (p) {
+    html += '<tr><td class="mono nowrap">' + esc(p.protocol) + "/" +
+      esc(p.port) + "</td><td>" + portScopeBadge(p.scope) +
+      '</td><td class="mono">' + esc(maskAddress(p.address || "—")) +
+      '</td><td class="nowrap">' + esc(p.process || "—") +
+      (p.pid ? ' <span class="muted">(PID ' + esc(p.pid) +
+        ")</span>" : "") +
+      '</td><td class="mono">' + esc(p.unit || "—") + "</td></tr>";
+  });
+  box.innerHTML = html + "</tbody></table></div>";
+}
+function renderBanner(summary, services, power, failures) {
   const banner = document.getElementById("banner");
   const problems = [];
+  if (failures && failures.length) {
+    problems.push("一部を取得できませんでした（" +
+      failures.join("、") + "）");
+  }
   const guard = summary.guard || {};
   Object.keys(guard.checks || {}).forEach(function (name) {
     const c = guard.checks[name];
@@ -1059,7 +1490,32 @@ function renderBanner(summary, services, power) {
     if (!p.ok) problems.push("ピア取得失敗: " + p.name);
   });
   if (services && (services.failed_units || []).length) {
-    problems.push("failed units: " + services.failed_units.join(", "));
+    const byType = countsByTypeText(services.failed_units_by_type);
+    problems.push("failed units: " + services.failed_units.join(", ") +
+      (byType ? "（" + byType + "）" : ""));
+  }
+  if (services) {
+    (services.services || []).forEach(function (s) {
+      if (s.ok === false) {
+        problems.push("サービス要確認: " + (s.label || s.unit));
+      }
+    });
+  }
+  const publicPorts = lastPorts.filter(function (p) {
+    return p.scope === "public";
+  });
+  if (publicPorts.length) {
+    problems.push("公開ポートが " + publicPorts.length + " 件あります（" +
+      publicPorts.map(function (p) {
+        return p.protocol + "/" + p.port;
+      }).join(", ") + "）");
+  }
+  const historyStats = lastHistoryStats || {};
+  if (historyStats.memory_warn) {
+    problems.push("メモリ使用率が80%を超えています");
+  }
+  if (historyStats.swap_rising) {
+    problems.push("swap使用量が増加傾向です");
   }
   if (power && power.scheduled) {
     problems.push("電源予約中: " +
@@ -1101,9 +1557,94 @@ async function apiJson(path, payload) {
     body: JSON.stringify(payload || {})});
   if (res.status === 401) { location.href = "/login"; throw new Error("unauthorized"); }
   const data = await res.json().catch(function () { return {}; });
-  if (!res.ok) throw new Error(data.message || ("HTTP " + res.status));
+  if (!res.ok) {
+    const error = new Error(data.message || ("HTTP " + res.status));
+    error.status = res.status;
+    error.code = data.error || "";
+    throw error;
+  }
   return data;
 }
+// 🔐 再認証モーダル（成功後に元の操作を1回だけ再試行）
+let reauthResolve = null;
+let reauthReject = null;
+function requestReauth() {
+  return new Promise(function (resolve, reject) {
+    reauthResolve = resolve;
+    reauthReject = reject;
+    const input = document.getElementById("reauth-password");
+    input.value = "";
+    input.type = "password";
+    const toggle = document.getElementById("reauth-password-toggle");
+    toggle.textContent = "表示";
+    toggle.setAttribute("aria-pressed", "false");
+    toggle.setAttribute("aria-label", "パスワードを表示");
+    document.getElementById("reauth-error").hidden = true;
+    document.getElementById("reauth-modal").hidden = false;
+    input.focus();
+  });
+}
+function closeReauth(error) {
+  document.getElementById("reauth-modal").hidden = true;
+  document.getElementById("reauth-password").value = "";
+  const resolve = reauthResolve, reject = reauthReject;
+  reauthResolve = null;
+  reauthReject = null;
+  if (error) { if (reject) reject(error); }
+  else if (resolve) resolve();
+}
+async function submitReauth() {
+  const input = document.getElementById("reauth-password");
+  const errorBox = document.getElementById("reauth-error");
+  const submit = document.getElementById("reauth-submit");
+  submit.disabled = true;
+  try {
+    await apiJson("/api/v1/reauth", {password: input.value});
+    closeReauth(null);
+  } catch (e) {
+    errorBox.textContent = "再認証に失敗しました: " + e.message;
+    errorBox.hidden = false;
+    input.select();
+  } finally {
+    submit.disabled = false;
+  }
+}
+async function apiJsonWithReauth(path, payload) {
+  try {
+    return await apiJson(path, payload);
+  } catch (e) {
+    if (e.status !== 403 || e.code !== "reauth_required") throw e;
+    await requestReauth();
+    return apiJson(path, payload);
+  }
+}
+document.getElementById("reauth-submit")
+  .addEventListener("click", submitReauth);
+document.getElementById("reauth-cancel")
+  .addEventListener("click", function () {
+    closeReauth(new Error("再認証をキャンセルしました"));
+  });
+document.getElementById("reauth-password")
+  .addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); submitReauth(); }
+  });
+document.getElementById("reauth-password-toggle")
+  .addEventListener("click", function () {
+    const input = document.getElementById("reauth-password");
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    this.textContent = show ? "隠す" : "表示";
+    this.setAttribute("aria-pressed", String(show));
+    this.setAttribute("aria-label",
+      show ? "パスワードを隠す" : "パスワードを表示");
+    input.focus();
+  });
+document.getElementById("reauth-modal")
+  .addEventListener("click", function (e) {
+    if (e.target === this) {
+      closeReauth(new Error("再認証をキャンセルしました"));
+    }
+  });
 function disabledHtml(name, section) {
   return '<div class="empty"><p><strong>' + esc(name) +
     "機能は無効です。</strong></p>" +
@@ -1321,7 +1862,7 @@ async function executePower(replace) {
   if (!powerPending) return;
   const pending = powerPending;
   try {
-    await apiJson("/api/v1/power/" + pending.action, {
+    await apiJsonWithReauth("/api/v1/power/" + pending.action, {
       delay_minutes: pending.delay,
       message: pending.reason,
       confirm_hostname: document
@@ -1345,7 +1886,7 @@ async function cancelPower() {
   const hostname = (powerStatus && powerStatus.hostname) || "";
   if (!confirm(hostname + " の電源予約をキャンセルしますか？")) return;
   try {
-    await apiJson("/api/v1/power/cancel", {
+    await apiJsonWithReauth("/api/v1/power/cancel", {
       confirm: true,
       message: document.getElementById("power-reason").value.trim()
     });
@@ -1367,8 +1908,10 @@ document.getElementById("power-modal")
     if (e.target === this) closePowerModal();
   });
 document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape" &&
-      !document.getElementById("power-modal").hidden) {
+  if (e.key !== "Escape") return;
+  if (!document.getElementById("reauth-modal").hidden) {
+    closeReauth(new Error("再認証をキャンセルしました"));
+  } else if (!document.getElementById("power-modal").hidden) {
     closePowerModal();
   }
 });
@@ -1429,7 +1972,7 @@ function termSize() {
 async function startTerminal() {
   try {
     const size = termSize();
-    const data = await apiJson("/api/v1/terminal/sessions", size);
+    const data = await apiJsonWithReauth("/api/v1/terminal/sessions", size);
     termId = data.id; termSince = 0;
     termLines = [[]]; termRow = 0; termCol = 0; termStyle = "";
     termRows = size.rows; termCols = size.cols; termPending = "";
@@ -2223,33 +2766,46 @@ async function loadDockerLists() {
   } catch (e) { /* 💡 同上 */ }
 }
 let autoRefresh = true;
+// 📌 全体更新（並列取得・一部失敗でも他を表示）
 async function refresh() {
-  try {
-    const summary = await api("/api/v1/summary");
+  const jobs = [
+    ["概要", api("/api/v1/summary")],
+    ["サービス", api("/api/v1/services")],
+    ["電源", api("/api/v1/power/status")],
+    ["履歴", api("/api/v1/history?hours=" + historyHours)],
+    ["監査ログ", api("/api/v1/audit?limit=50")],
+    ["更新確認", api("/api/v1/update-check")]
+  ];
+  const results = await Promise.allSettled(
+    jobs.map(function (job) { return job[1]; }));
+  const value = function (index) {
+    return results[index].status === "fulfilled"
+      ? results[index].value : null;
+  };
+  const summary = value(0);
+  const services = value(1);
+  const power = value(2);
+  const history = value(3);
+  const audit = value(4);
+  const updateCheck = value(5);
+  if (summary) {
     csrfToken = summary.csrf_token || csrfToken;
     if (summary.features) features = summary.features;
-    renderFeatures();
-    renderOverview(summary.overview);
-    renderMetrics(summary.metrics);
-    renderGuard(summary.guard);
-    renderPeers(summary.peers);
-    renderProcesses(summary.processes);
-    renderPorts(summary.ports);
-    document.getElementById("updated").textContent =
-      "更新 " + new Date().toLocaleTimeString() +
-      (autoRefresh ? "（30秒ごとに自動更新）" : "（自動更新停止中）");
-    const services = await api("/api/v1/services");
-    renderServices(services);
-    let power = null;
-    if (features.power && features.power.enabled) {
-      try { power = await api("/api/v1/power/status"); }
-      catch (e) { power = null; }
+  }
+  const failures = [];
+  results.forEach(function (result, index) {
+    if (result.status !== "rejected") return;
+    // 💡 電源機能が無効な場合の取得失敗は表示しない
+    if (index === 2 && !(features.power && features.power.enabled)) {
+      return;
     }
-    renderPower(power);
-    renderBanner(summary, services, power);
-    const history = await api("/api/v1/history?hours=24");
-    drawChart(history.samples || []);
-  } catch (e) {
+    failures.push(jobs[index][0]);
+  });
+  const failuresBox = document.getElementById("fetch-errors");
+  failuresBox.hidden = !failures.length;
+  failuresBox.textContent = failures.length
+    ? "一部を取得できませんでした: " + failures.join("、") : "";
+  if (!results.some(function (r) { return r.status === "fulfilled"; })) {
     document.getElementById("updated").textContent =
       "取得に失敗しました（接続を確認してください）";
     const banner = document.getElementById("banner");
@@ -2258,7 +2814,43 @@ async function refresh() {
     const pill = document.getElementById("status-pill");
     pill.className = "status-pill ng";
     pill.textContent = "接続不可";
+    return;
   }
+  if (history) renderHistory(history);
+  else {
+    document.getElementById("history-stats").textContent =
+      "履歴を取得できませんでした。";
+  }
+  if (summary) {
+    renderFeatures();
+    renderOverview(summary.overview);
+    renderMetrics(summary.metrics);
+    renderGuard(summary.guard);
+    renderPeers(summary.peers);
+    renderProcesses(summary.processes);
+    renderPorts(summary.ports);
+    renderSecurityNote(summary);
+  } else if (!lastOverview) {
+    document.getElementById("overview").innerHTML =
+      '<p class="empty">概要を取得できませんでした。</p>';
+  }
+  if (services) renderServices(services);
+  else {
+    document.getElementById("services").innerHTML =
+      '<p class="state-box warn">サービス一覧を取得できませんでした。</p>';
+  }
+  renderPower(power);
+  if (audit) renderAudit(audit);
+  else {
+    document.getElementById("audit").innerHTML =
+      '<p class="state-box warn">監査ログを取得できませんでした。</p>';
+  }
+  if (updateCheck) renderUpdateCheck(updateCheck);
+  else renderUpdateCheck({configured: true, error: "取得失敗"});
+  renderBanner(summary || {}, services, power, failures);
+  document.getElementById("updated").textContent =
+    "更新 " + new Date().toLocaleTimeString() +
+    (autoRefresh ? "（30秒ごとに自動更新）" : "（自動更新停止中）");
 }
 document.getElementById("refresh").addEventListener("click", refresh);
 document.getElementById("pause").addEventListener("click", function () {
@@ -2345,6 +2937,12 @@ button.ghost:hover{background:var(--surface-2);color:var(--text)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .error{background:var(--ng-soft);color:var(--ng);border-radius:9px;
 padding:.7rem .85rem;font-size:.9rem;font-weight:600;margin:0 0 1rem}
+.password-row{display:flex;gap:.45rem;align-items:stretch}
+.password-row input{flex:1;min-width:0}
+button.password-toggle{width:auto;margin-top:0;padding:.7rem .9rem;
+background:transparent;color:var(--accent);border:1px solid var(--line);
+font-size:.9rem;white-space:nowrap}
+button.password-toggle:hover{background:var(--accent-soft)}
 </style>
 </head>
 <body>
@@ -2357,7 +2955,10 @@ padding:.7rem .85rem;font-size:.9rem;font-weight:600;margin:0 0 1rem}
 __ERROR__
 <form method="post" action="/login">
 <label for="password">パスワード</label>
+<div class="password-row">
 <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+<button type="button" class="password-toggle" id="password-toggle" aria-pressed="false" aria-label="パスワードを表示" aria-controls="password">表示</button>
+</div>
 <button type="submit">ログイン</button>
 </form>
 <button type="button" class="ghost" id="theme-toggle">テーマ: 自動</button>
@@ -2393,6 +2994,18 @@ __ERROR__
       apply(order[(order.indexOf(current()) + 1) % 3]);
     });
   apply(current());
+  // 🔐 パスワード表示切替
+  document.getElementById("password-toggle")
+    .addEventListener("click", function () {
+      var input = document.getElementById("password");
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      this.textContent = show ? "隠す" : "表示";
+      this.setAttribute("aria-pressed", String(show));
+      this.setAttribute("aria-label",
+        show ? "パスワードを隠す" : "パスワードを表示");
+      input.focus();
+    });
 })();
 </script>
 </body>

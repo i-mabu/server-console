@@ -135,8 +135,10 @@ Exit codes:
 | `swap` | Swap usage | `threshold_percent` |
 | `load` | Load average (per CPU) | `threshold_per_cpu` |
 | `cpu` | CPU usage (sampled) | `threshold_percent`, `sample_seconds` |
-| `file_size` | File / log size limit | `path`, `max_bytes` |
-| `file_age` | File age (backup freshness, etc.) | `path`, `max_age_seconds` |
+| `file_size` | File / log size limit (glob totals supported) | `path` or `path_glob`, `max_bytes`, `max_file_bytes` |
+| `file_age` | File age (backup freshness, etc.) | `path`, `max_age_seconds` / `max_age_hours`, `status_prefix` |
+| `apt_updates` | Pending apt updates / reboot requirement (never installs) | `threshold_count`, `fail_on_reboot_required` |
+| `public_ports` | Unexpected publicly listening ports | `allowed_ports` |
 | `command` | Exit code of a configured argv (no shell) | `argv`, `expect_exit_code` |
 
 Each check can individually set `failure_threshold` (consecutive
@@ -221,11 +223,16 @@ Restart Portal to apply.
   addresses (virtual interfaces aggregated, no MAC addresses),
   systemd / Docker / Guard / peer aggregates, version, enabled features
 - CPU / memory / swap / disk / inode / load / uptime / cumulative network
-- Top processes (by memory), listening ports
+- Top processes (by memory, with systemd unit), listening ports
+  with bind scope (public / tailnet / localhost / private),
+  process and unit; public ports are highlighted
 - Configured systemd service states, failed units, journal logs of
   configured services
 - ServerGuard state and recent events (when `guard_state_dir` is set)
-- SQLite history sampling and graphs (last 24 hours)
+- SQLite history sampling and graphs (24h / 7d / 30d, server-side
+  aggregated), memory/swap trend warnings, audit log and Guard
+  event history, public-IP masking, optional update check
+  (`portal.update_check_repo`)
 - Peer Portal aggregation (configured URLs + tokens only, parallel
   fetch, timeouts, no redirect following)
 - Anomaly banner at the top (Guard failures, peer failures, failed
@@ -240,7 +247,10 @@ Restart Portal to apply.
 - Only a PBKDF2 hash of the password is stored. Session cookies are
   HttpOnly / SameSite=Lax.
 - CSRF token, login attempt limiting (5 per 5 minutes), and security
-  headers included. Behind HTTPS, `cookie_secure = true` is recommended.
+  headers included. Behind HTTPS, `cookie_secure = true` is recommended
+  (Secure is also added automatically when `X-Forwarded-Proto: https`
+  is present). Power commands and terminal creation additionally
+  require password re-authentication (valid for 5 minutes).
 - Unknown config keys are shown as typo warnings (startup is not
   blocked). An invalid `password_hash` format errors before startup.
 - Secret-looking arguments such as `--token` are masked in process
