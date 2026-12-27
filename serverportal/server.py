@@ -31,6 +31,7 @@ from .config import ConfigError, is_loopback, normalize_service_entries
 from .botsettings import (SettingsError, apply_pm2_settings,
                         apply_unit_settings, get_pm2_settings,
                         get_settings)
+from .boticons import BotIconCache
 from .bots import (CATEGORY_LABELS, categorize, config_locations,
                    filter_lines, pm2_action, pm2_log_tail,
                    pm2_processes, related_guard_checks, unit_detail)
@@ -217,6 +218,11 @@ class PortalApp:
         self.docker = DockerClient(dict(cfg.get("docker", {})))
         self.power = PowerManager(dict(cfg.get("power", {})))
         self.overview_collector = OverviewCollector()
+        # 🤖 Bot アイコンキャッシュ（履歴 DB と同じ場所へ永続化）
+        icon_cache = str(cfg.get("bot_icon_cache") or
+                         Path(str(cfg["history_db"])).parent
+                         / "bot-icons.json")
+        self.bot_icons = BotIconCache(icon_cache)
         self._docker_info_cache: tuple[float, dict[str, Any]] | None = None
         self._docker_info_lock = threading.Lock()
 
@@ -1520,8 +1526,14 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 bots = []
                 containers = app.container_map()
                 stats = app.container_stats_map()
+                icon_targets: list[tuple[str, list[str]]] = []
                 for entry in app.service_settings():
                     detail = unit_detail(entry["unit"])
+                    icon_targets.append((
+                        entry["unit"],
+                        [str(f.get("path") or "")
+                         for f in detail.get("environment_files", [])
+                         if f.get("path")]))
                     expected = entry.get("expected", "running")
                     container_name = str(entry.get("container", ""))
                     runtime = None
@@ -1573,6 +1585,7 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                         "protected": entry["unit"] in (
                             "serverportal.service",
                             "tailscaled.service"),
+                        "icon": app.bot_icons.icon_for(entry["unit"]),
                     })
                 # 💡 pm2 配下は 1 プロセス = 1 Bot として並べる
                 for proc in pm2_processes():
@@ -1594,6 +1607,8 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                         "uptime_seconds": proc["uptime_seconds"],
                         "protected": False,
                     })
+                # 💡 アイコンは期限切れ分だけ裏で更新する
+                app.bot_icons.refresh_async(icon_targets)
                 self._json(200, {
                     "bots": bots,
                     "allow_actions": bool(app.cfg.get("allow_actions")),
@@ -1607,6 +1622,19 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 lines = 200
             lines = max(1, min(lines, 1000))
             search = query.get("q", [""])[0][:100]
+            if rest.endswith("/icon"):
+                unit = unquote(rest[:-len("/icon")])
+                image = (app.bot_icons.icon_image(unit)
+                         if unit in entries else None)
+                if image is None:
+                    self._json(404, {"error": "not_found",
+                                     "message": "アイコンが"
+                                                "ありません"})
+                else:
+                    self._send(200, image[0], image[1],
+                               {"Cache-Control":
+                                "private, max-age=3600"})
+                return
             if rest.startswith("pm2/"):
                 name = unquote(rest[len("pm2/"):])
                 is_logs = name.endswith("/logs")
@@ -1716,9 +1744,15 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                           "uptime_seconds":
                           runtime["uptime_seconds"],
                           "started_at": runtime["started_at"]}
+            app.bot_icons.refresh_async([(
+                unit,
+                [str(f.get("path") or "")
+                 for f in detail.get("environment_files", [])
+                 if f.get("path")])])
             self._json(200, {
                 "kind": "unit", "id": unit,
                 "label": entry.get("label") or unit,
+                "icon": app.bot_icons.icon_for(unit),
                 "category": category,
                 "category_label": CATEGORY_LABELS.get(
                     category, category),

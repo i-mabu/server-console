@@ -627,7 +627,8 @@ nav.tabs button[aria-selected="true"]{background:linear-gradient(135deg,#6366f1,
 .bot-category-head .count{padding:.08rem .55rem;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:.78rem;font-weight:800}
 .bot-category-head::after{content:"";height:1px;flex:1;background:var(--line)}
 .bot-cell{display:flex;align-items:center;gap:.7rem;min-width:190px}
-.bot-avatar{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;color:#fff;font-weight:850;background:linear-gradient(140deg,var(--accent),var(--accent-2));box-shadow:0 6px 14px rgba(79,70,229,.22)}
+.bot-avatar{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;color:#fff;font-weight:850;background:linear-gradient(140deg,var(--accent),var(--accent-2));box-shadow:0 6px 14px rgba(79,70,229,.22);overflow:hidden}
+.bot-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .bot-name{font-weight:750;line-height:1.3}
 .bot-sub{color:var(--faint);font-size:.79rem;line-height:1.35;overflow-wrap:anywhere}
 .runtime-badge{display:inline-flex;align-items:center;gap:.35rem;padding:.16rem .58rem;border-radius:999px;font-size:.78rem;font-weight:750;background:var(--surface-3);color:var(--muted);white-space:nowrap}
@@ -2389,6 +2390,19 @@ function botInitial(label) {
   const text = String(label || "?").trim();
   return esc(text ? text.slice(0, 1).toUpperCase() : "?");
 }
+// 🤖 Bot アイコン（Portal 配信のみ。なければ頭文字の代替表示）
+function botAvatar(bot) {
+  const icon = bot && bot.icon;
+  const url = icon && String(icon.url || "");
+  if (url && url.indexOf("/api/v1/bots/") === 0 &&
+      url.slice(-5) === "/icon") {
+    return '<span class="bot-avatar" aria-hidden="true">' +
+      '<img src="' + esc(url) + '" alt="" loading="lazy" ' +
+      'referrerpolicy="no-referrer"></span>';
+  }
+  return '<span class="bot-avatar" aria-hidden="true">' +
+    botInitial(bot && bot.label) + "</span>";
+}
 function botStatusBadge(bot) {
   if (!bot.ok) return '<span class="badge ng">異常</span>';
   if (bot.expected === "stopped") {
@@ -2471,10 +2485,11 @@ function renderBotList() {
       "</tr></thead><tbody>";
     group.forEach(function (b) {
       html += '<tr class="' + (b.ok ? "" : "row-ng") + '"><td>' +
-        '<div class="bot-cell"><span class="bot-avatar" ' +
-        'aria-hidden="true">' + botInitial(b.label) + "</span><span>" +
+        '<div class="bot-cell">' + botAvatar(b) + "<span>" +
         '<span class="bot-name">' + esc(b.label) + "</span>" +
         '<div class="bot-sub">' + esc(b.category_label) +
+        (b.icon && b.icon.username
+          ? " / " + esc(b.icon.username) : "") +
         "</div></span></div></td><td>" + botStatusBadge(b) +
         ' <span class="muted">' + esc(b.active_state) +
         (b.sub_state ? " / " + esc(b.sub_state) : "") + "</span></td>" +
@@ -2551,8 +2566,7 @@ function renderBotDetail(data) {
   const runtimeBot = {kind: data.kind, runtime: data.runtime,
     container: data.container};
   let html = '<div class="bot-detail-hero"><div ' +
-    'class="bot-detail-title"><span class="bot-avatar" ' +
-    'aria-hidden="true">' + botInitial(data.label) + "</span><span>" +
+    'class="bot-detail-title">' + botAvatar(data) + "<span>" +
     "<h3>" + esc(data.label) + "</h3>" +
     '<span class="muted">' + esc(data.category_label) + " / " +
     esc(data.id) + "</span></span></div>" +
