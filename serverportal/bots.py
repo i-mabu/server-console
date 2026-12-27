@@ -279,7 +279,8 @@ def filter_lines(lines: list[str], query: str) -> list[str]:
 
 # 📌 ServerGuard 関連チェック
 def related_guard_checks(checks: dict[str, Any], unit: str = "",
-                         pm2_name: str = "") -> list[dict[str, Any]]:
+                         pm2_name: str = "",
+                         container: str = "") -> list[dict[str, Any]]:
     """ユニット／pm2 名に対応する Guard チェックを拾う。"""
     wanted: set[str] = set()
     if unit:
@@ -299,6 +300,10 @@ def related_guard_checks(checks: dict[str, Any], unit: str = "",
             wanted.add("listen-llama")
         if base == "lolbot":
             wanted.add("listen-lolbot")
+    if container:
+        wanted.add(f"docker-{container}")
+        wanted.add(f"container-{container}")
+        wanted.add(f"unit-{container}")
     if pm2_name:
         wanted.add(f"proc-{pm2_name}")
         wanted.add(f"log-{pm2_name}-out")

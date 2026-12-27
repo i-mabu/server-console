@@ -6,7 +6,7 @@ Standalone server monitoring tools you can install, configure, update,
 recover, and operate yourself, with no AI agent (including Muse) or
 external SaaS required.
 
-- Bot console tab: per-bot status, logs, guarded actions, and whitelist-only settings editing with backup, restart, verification, and automatic rollback.
+- Bot console tab: per-bot status, logs, guarded actions, and whitelist-only settings editing with backup, restart, verification, and automatic rollback. Bots migrated to Docker can set `container` in the service entry so status, logs, actions, and post-save restarts go through Docker instead of reviving the old systemd unit.
 - **ServerGuard**: A CLI tool for periodic checks, failure confirmation,
   actions (opt-in), and webhook notifications. Fully self-contained.
 - **ServerPortal**: A portal for viewing server status in a browser.

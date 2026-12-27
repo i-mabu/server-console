@@ -126,7 +126,7 @@ generic 形式のペイロードは `{"source":"serverguard","title":"...","even
 | `api_token_env` | `""` | ピア参照用トークンの環境変数名 |
 | `session_ttl_seconds` | `28800` | セッション有効期間 |
 | `allow_actions` | `false` | サービス操作の許可（opt-in） |
-| `services` | `[]` | 表示・操作対象 systemd サービス。文字列、または `{unit, expected = "running"\|"stopped", label}` テーブル。`expected = "stopped"` は意図的停止として分けて表示し、Portalからの起動を拒否 |
+| `services` | `[]` | 表示・操作対象 systemd サービス。文字列、または `{unit, expected = "running"\|"stopped", label, container}` テーブル。`expected = "stopped"` は意図的停止として分けて表示し、Portalからの起動を拒否。`container = "名前"` を付けた Docker 移行済み Bot は、状態・ログ・起動/停止/再起動・設定保存後の再起動と反映確認が Docker 経由になり、旧 systemd 版を起こして二重稼働にしない |
 | `update_check_repo` | `""` | 更新確認するGitHubリポジトリ（`owner/repo`、空なら無効） |
 | `guard_state_dir` | `""` | ServerGuard 状態ディレクトリ（空なら連携なし） |
 | `history_db` | `./serverportal-history.sqlite3` | 履歴 SQLite |

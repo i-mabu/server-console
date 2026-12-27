@@ -264,10 +264,12 @@ def _validate_power(raw: Any) -> dict[str, Any]:
 
 # ⚙️ services 設定の正規化（文字列形式とテーブル形式の両対応）
 def normalize_service_entries(raw: Any) -> list[dict[str, Any]]:
-    """services を [{unit, expected, label}] の一覧にそろえる。
+    """services を [{unit, expected, label, container}] にそろえる。
 
     文字列要素は従来形式（expected="running"、label=ユニット名）。
-    テーブル要素は {unit, expected="running"|"stopped", label}。
+    テーブル要素は {unit, expected, label, container} で、container は
+    Docker 移行済み Bot のコンテナ名（状態・ログ・操作・設定保存の
+    再起動先を Docker へ分岐し、旧 systemd 版との二重稼働を防ぐ）。
     不正な expected 等は ConfigError。
     """
     if not isinstance(raw, list):
@@ -276,10 +278,12 @@ def normalize_service_entries(raw: Any) -> list[dict[str, Any]]:
             "（英数字と _ . @ : - のみ、先頭は英数字）")
     entries: list[dict[str, Any]] = []
     for item in raw:
+        container = ""
         if isinstance(item, str):
             unit, expected, label = item, "running", item
         elif isinstance(item, dict):
-            unknown = set(item) - {"unit", "expected", "label"}
+            unknown = set(item) - {"unit", "expected", "label",
+                                   "container"}
             if unknown:
                 raise ConfigError(
                     "portal.services のテーブルに未知のキーがあります: "
@@ -294,10 +298,19 @@ def normalize_service_entries(raw: Any) -> list[dict[str, Any]]:
                     "文字列にしてください")
             label = label.strip() or (unit if isinstance(unit, str)
                                       else "")
+            container = item.get("container", "")
+            if not isinstance(container, str) or (
+                    container and not re.fullmatch(
+                        r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}",
+                        container)):
+                raise ConfigError(
+                    "portal.services の container はコンテナ名に"
+                    "してください（英数字と _ . - のみ）")
         else:
             raise ConfigError(
                 "portal.services の要素は文字列か"
-                "{unit, expected, label} テーブルにしてください")
+                "{unit, expected, label, container} テーブルに"
+                "してください")
         if not isinstance(unit, str) or not _UNIT_RE.match(unit):
             raise ConfigError(
                 "portal.services は systemd ユニット名の配列にしてください"
@@ -307,7 +320,8 @@ def normalize_service_entries(raw: Any) -> list[dict[str, Any]]:
                 "portal.services の expected は "
                 '"running" か "stopped" にしてください')
         entries.append({"unit": unit, "expected": expected,
-                        "label": label or unit})
+                        "label": label or unit,
+                        "container": container})
     return entries
 
 

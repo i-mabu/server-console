@@ -17,7 +17,7 @@ import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .bots import pm2_processes, unit_detail
 
@@ -716,13 +716,22 @@ def _verify_unit(unit: str, store_path: str,
             and (heartbeat_ok or sync_ok)}
 
 
-def apply_unit_settings(unit: str,
-                        changes: dict[str, Any]) -> dict[str, Any]:
+def apply_unit_settings(
+        unit: str, changes: dict[str, Any],
+        restart: Callable[[], bool] | None = None,
+        verify: Callable[[str, int | None], dict[str, Any]]
+        | None = None) -> dict[str, Any]:
+    """設定を保存し、対象だけ再起動して反映確認する。
+
+    restart / verify を渡すと再起動先を差し替えられる。Docker 移行済み
+    Bot ではコンテナ再起動とコンテナ側の確認を渡し、旧 systemd 版を
+    起こして二重稼働にしない。
+    """
     profile = profile_for(unit)
     if profile is None:
         raise SettingsError("このBotの設定編集には対応していません")
     if profile["kind"] == "sabanpu":
-        return _apply_sabanpu(unit, changes)
+        return _apply_sabanpu(unit, changes, restart, verify)
     specs = {f["key"]: f for f in profile["fields"] if f["editable"]}
     unknown = set(changes) - set(specs)
     if unknown:
@@ -753,26 +762,38 @@ def apply_unit_settings(unit: str,
                   key, value)
     if env_changes:
         write_env(ctx["env_path"], env_changes)
-    code, _out = _run(["systemctl", "restart", "--", unit], timeout=60)
-    verify = _verify_unit(unit, ctx["store_path"], heartbeat_before)
+    restarted = restart() if restart is not None else _run(
+        ["systemctl", "restart", "--", unit], timeout=60)[0] == 0
+    verify_result = (verify(ctx["store_path"], heartbeat_before)
+                     if verify is not None else _verify_unit(
+                         unit, ctx["store_path"], heartbeat_before))
     rolled_back = False
     rollback_errors = []
-    if code != 0 or not verify["ok"]:
+    if not restarted or not verify_result["ok"]:
         for path, backup in backups.items():
             error = _restore_safely(backup, path)
             if error:
                 rollback_errors.append(error)
-        _run(["systemctl", "restart", "--", unit], timeout=60)
-        verify = _verify_unit(unit, ctx["store_path"], None)
+        if restart is not None:
+            restart()
+        else:
+            _run(["systemctl", "restart", "--", unit], timeout=60)
+        verify_result = (verify(ctx["store_path"], None)
+                         if verify is not None else _verify_unit(
+                             unit, ctx["store_path"], None))
         rolled_back = True
     return {"ok": not rolled_back, "rolled_back": rolled_back,
             "rollback_errors": rollback_errors,
-            "backups": list(backups.values()), "verify": verify,
+            "backups": list(backups.values()),
+            "verify": verify_result,
             "changed": sorted(validated)}
 
 
-def _apply_sabanpu(unit: str,
-                   changes: dict[str, Any]) -> dict[str, Any]:
+def _apply_sabanpu(
+        unit: str, changes: dict[str, Any],
+        restart: Callable[[], bool] | None = None,
+        verify: Callable[[str, int | None], dict[str, Any]]
+        | None = None) -> dict[str, Any]:
     specs = {f["key"]: f for f in _SABANPU_FIELDS}
     parsed: dict[tuple[str, str], Any] = {}
     for key, value in changes.items():
@@ -797,20 +818,26 @@ def _apply_sabanpu(unit: str,
         con.commit()
     finally:
         con.close()
-    code, _out = _run(["systemctl", "restart", "--", unit], timeout=60)
-    verify = _verify_unit(unit, "", None)
+    restarted = restart() if restart is not None else _run(
+        ["systemctl", "restart", "--", unit], timeout=60)[0] == 0
+    verify_result = (verify("", None) if verify is not None
+                     else _verify_unit(unit, "", None))
     rolled_back = False
     rollback_errors = []
-    if code != 0 or not verify["ok"]:
+    if not restarted or not verify_result["ok"]:
         error = _restore_safely(backup, _SABANPU_DB)
         if error:
             rollback_errors.append(error)
-        _run(["systemctl", "restart", "--", unit], timeout=60)
-        verify = _verify_unit(unit, "", None)
+        if restart is not None:
+            restart()
+        else:
+            _run(["systemctl", "restart", "--", unit], timeout=60)
+        verify_result = (verify("", None) if verify is not None
+                         else _verify_unit(unit, "", None))
         rolled_back = True
     return {"ok": not rolled_back, "rolled_back": rolled_back,
             "rollback_errors": rollback_errors,
-            "backups": [backup], "verify": verify,
+            "backups": [backup], "verify": verify_result,
             "changed": sorted(changes)}
 
 

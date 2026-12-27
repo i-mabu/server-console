@@ -29,7 +29,7 @@ class UiRenewalTest(unittest.TestCase):
         for marker in ('id="panel-dashboard"', 'id="panel-bots"',
                        'id="panel-terminal"', 'id="panel-files"',
                        'id="panel-docker"', 'id="banner"',
-                       'class="card power"'):
+                       'class="card power dash-power"'):
             self.assertIn(marker, INDEX_HTML)
 
 

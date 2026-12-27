@@ -551,6 +551,133 @@ nav.tabs button{flex-direction:column;gap:.12rem;font-size:.72rem;
 padding:.4rem .1rem;min-height:54px}
 nav.tabs button svg{display:block;width:20px;height:20px}
 .metric .value{font-size:1.65rem}}
+
+/* 🎨 本格UI（2026-12-27）: 情報階層・操作導線・密度の作り込み */
+:root{--sidebar:#111936;--sidebar-2:#1a2450;--focus-ring:0 0 0 3px var(--accent-soft);
+--card-border:color-mix(in srgb,var(--line) 82%,transparent)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sidebar:#0d1328;--sidebar-2:#162044}}
+:root[data-theme="dark"]{--sidebar:#0d1328;--sidebar-2:#162044}
+body{font-size:15px}
+header{padding:.72rem 1.25rem}
+main{padding:1.25rem}
+.card{border-color:var(--card-border);box-shadow:0 1px 2px rgba(15,23,42,.04),0 12px 32px rgba(15,23,42,.055)}
+.section-head{margin-bottom:.95rem}
+.section-head h2{font-size:1.06rem;letter-spacing:.015em}
+.section-note{font-size:.79rem}
+button{min-height:40px}
+button.sub{box-shadow:0 1px 2px rgba(15,23,42,.04)}
+input[type="text"],input[type="search"],input[type="password"],select,textarea{box-shadow:inset 0 1px 2px rgba(15,23,42,.03)}
+.nav-label{display:none}
+.nav-foot{display:none}
+@media (min-width:1024px){
+.layout{grid-template-columns:248px minmax(0,1fr);gap:1.35rem}
+nav.tabs{top:88px;padding:.75rem;background:linear-gradient(165deg,var(--sidebar),var(--sidebar-2) 62%,#0d3b42);border:0;color:#dbe4ff;box-shadow:0 18px 42px rgba(10,16,40,.28)}
+.nav-label{display:block;padding:.25rem .65rem .65rem;color:#93a4cf;font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+nav.tabs button{color:#c6d2f2;border-radius:13px;padding:.72rem .85rem}
+nav.tabs button:hover{background:rgba(255,255,255,.09);color:#fff}
+nav.tabs button[aria-selected="true"]{background:linear-gradient(135deg,#6366f1,#0d9488);color:#fff;box-shadow:0 10px 24px rgba(45,212,191,.22)}
+.nav-foot{display:block;margin-top:.85rem;padding:.8rem .65rem .2rem;border-top:1px solid rgba(255,255,255,.13);color:#93a4cf;font-size:.76rem;line-height:1.65}
+.nav-foot kbd{display:inline-grid;place-items:center;min-width:1.35rem;height:1.35rem;padding:0 .25rem;border:1px solid rgba(255,255,255,.22);border-bottom-width:2px;border-radius:5px;background:rgba(255,255,255,.08);color:#e6ebfa;font-family:var(--mono);font-size:.72rem}
+}
+/* 🖥️ ダッシュボード: 概要ヒーローと2カラム情報設計 */
+#panel-dashboard{gap:1.15rem}
+.dash-overview{position:relative;overflow:hidden;padding:1.35rem 1.4rem}
+.dash-overview::before{content:"";position:absolute;inset:0 0 auto;height:5px;background:linear-gradient(90deg,var(--accent),var(--accent-2),var(--ok))}
+.overview-hero{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(4,minmax(128px,.65fr));gap:.8rem;margin-bottom:1.15rem}
+.hero-main{padding:1rem 1.05rem;border-radius:16px;color:#eef2ff;background:linear-gradient(135deg,#1e2a52,#27306a 55%,#0f4c4c);box-shadow:0 14px 30px rgba(30,42,82,.22)}
+.hero-kicker{color:#aebadd;font-size:.74rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+.hero-host{margin:.25rem 0 .15rem;font-size:1.65rem;line-height:1.15;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere}
+.hero-meta{color:#c6d2f2;font-size:.86rem}
+.hero-stat{display:grid;align-content:center;gap:.12rem;padding:.95rem 1rem;border:1px solid var(--line);border-radius:16px;background:var(--surface-2)}
+.hero-stat .k{color:var(--muted);font-size:.78rem;font-weight:750;letter-spacing:.05em}
+.hero-stat .v{font-size:1.28rem;font-weight:800;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hero-stat .s{color:var(--faint);font-size:.79rem}
+.hero-stat.ok .v{color:var(--ok)}.hero-stat.warn .v{color:var(--warn)}.hero-stat.ng .v{color:var(--ng)}
+.overview-group{padding:1rem;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--surface-2) 72%,var(--surface))}
+.overview-group h3{margin-bottom:.75rem;color:var(--muted)}
+#metrics{grid-template-columns:repeat(4,1fr)}
+.metric{min-height:154px;padding:1.05rem 1.1rem}
+.metric .label{font-size:.8rem;text-transform:uppercase;letter-spacing:.07em}
+.metric .value{font-size:2.25rem}
+.metric .spark{display:block;width:100%;height:30px;margin-top:.55rem}
+.metric.wide{grid-column:span 2}
+@media (min-width:1280px){
+#panel-dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}
+#panel-dashboard>.dash-overview,#panel-dashboard>#metrics,#panel-dashboard>.dash-history,#panel-dashboard>.dash-power{grid-column:1/-1}
+}
+@media (max-width:1180px){.overview-hero{grid-template-columns:repeat(2,1fr)}.hero-main{grid-column:1/-1}}
+@media (max-width:900px){#metrics{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.overview-hero{grid-template-columns:1fr 1fr}.hero-host{font-size:1.35rem}.metric{min-height:132px}}
+/* 📈 グラフ */
+#chart{height:240px}
+.legend span{font-weight:650}
+/* 🤖 Bot管理: サマリー・カテゴリ・ランタイム */
+.bots-toolbar{position:sticky;top:76px;z-index:12;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px)}
+.bots-toolbar label{white-space:nowrap}
+.bots-toolbar input[type="search"]{min-width:min(320px,100%)}
+.kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:.75rem;margin:.95rem 0 1.1rem}
+.kpi{padding:.9rem 1rem;border:1px solid var(--line);border-radius:15px;background:var(--surface-2)}
+.kpi .k{color:var(--muted);font-size:.78rem;font-weight:750}
+.kpi .v{margin-top:.1rem;font-size:1.55rem;font-weight:820;line-height:1.2;font-variant-numeric:tabular-nums}
+.kpi .s{color:var(--faint);font-size:.79rem}
+.kpi.ok .v{color:var(--ok)}.kpi.ng{border-color:var(--ng)}.kpi.ng .v{color:var(--ng)}
+.bot-category{margin-top:1.15rem}
+.bot-category-head{display:flex;align-items:center;gap:.6rem;margin:0 0 .55rem}
+.bot-category-head h3{margin:0;font-size:.98rem}
+.bot-category-head .count{padding:.08rem .55rem;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:.78rem;font-weight:800}
+.bot-category-head::after{content:"";height:1px;flex:1;background:var(--line)}
+.bot-cell{display:flex;align-items:center;gap:.7rem;min-width:190px}
+.bot-avatar{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;color:#fff;font-weight:850;background:linear-gradient(140deg,var(--accent),var(--accent-2));box-shadow:0 6px 14px rgba(79,70,229,.22)}
+.bot-name{font-weight:750;line-height:1.3}
+.bot-sub{color:var(--faint);font-size:.79rem;line-height:1.35;overflow-wrap:anywhere}
+.runtime-badge{display:inline-flex;align-items:center;gap:.35rem;padding:.16rem .58rem;border-radius:999px;font-size:.78rem;font-weight:750;background:var(--surface-3);color:var(--muted);white-space:nowrap}
+.runtime-badge.container{background:var(--accent-soft);color:var(--accent)}
+.runtime-badge.pm2{background:var(--warn-soft);color:var(--warn)}
+@media (max-width:900px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.bots-toolbar{top:64px}}
+@media (max-width:560px){.kpi-grid{grid-template-columns:1fr 1fr}.kpi{padding:.75rem}.kpi .v{font-size:1.3rem}}
+/* 🤖 Bot詳細: ヒーロー・区画・設定グリッド */
+.bot-detail-hero{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;padding:1.1rem 1.15rem;margin-bottom:1rem;border-radius:18px;color:#eef2ff;background:linear-gradient(130deg,#1e2a52,#27306a 58%,#0f4c4c);box-shadow:0 14px 30px rgba(30,42,82,.2)}
+.bot-detail-title{display:flex;align-items:center;gap:.85rem;min-width:0}
+.bot-detail-title .bot-avatar{width:52px;height:52px;border-radius:16px;font-size:1.25rem}
+.bot-detail-title h3{margin:0;font-size:1.35rem;line-height:1.25;color:#fff;overflow-wrap:anywhere}
+.bot-detail-title .muted{color:#b9c6e8}
+.bot-detail-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.detail-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin-bottom:1rem}
+.detail-section{padding:1rem 1.05rem;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--surface-2) 62%,var(--surface));margin-top:1rem}
+.detail-section>h4{margin:0 0 .8rem;font-size:1rem}
+.detail-grid{gap:.65rem .9rem}
+.detail-grid .row-item{padding:.72rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.detail-grid dt{color:var(--muted);font-size:.79rem;font-weight:700}
+.detail-grid dd{margin:.18rem 0 0;font-weight:650;overflow-wrap:anywhere}
+.location-list{display:grid;gap:.55rem;margin:0;padding:0;list-style:none}
+.location-list li{padding:.65rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-wrap:anywhere}
+.guard-list{display:grid;gap:.5rem;margin:0;padding:0;list-style:none}
+.guard-list li{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;padding:.6rem .7rem;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+.setting-field{padding:.85rem .9rem;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.setting-field:has(.dict-rows){grid-column:1/-1}
+.setting-field label{line-height:1.45}
+.setting-field input[type="text"],.setting-field select,.setting-field textarea{width:100%;margin-top:.45rem}
+.dict-row{margin:.45rem 0}
+.dict-row input{flex:1;min-width:150px}
+.log-toolbar{position:sticky;top:76px;z-index:8}
+.log-view{border-radius:14px;background:#0b1017;color:#dbe7f3;border-color:#26313d;padding:.9rem 1rem;line-height:1.55}
+@media (max-width:900px){.detail-kpis{grid-template-columns:repeat(2,1fr)}.settings-grid{grid-template-columns:1fr}.log-toolbar{top:64px}}
+/* 🧰 ターミナル・ファイル・コンテナ共通 */
+#panel-terminal .toolbar,#panel-files .toolbar,#panel-docker .toolbar{position:sticky;top:76px;z-index:12;background:color-mix(in srgb,var(--surface-2) 92%,transparent);backdrop-filter:blur(10px);box-shadow:0 8px 22px rgba(15,23,42,.06)}
+.term{height:500px}
+.drop-zone{border:1.5px dashed var(--line);background:var(--surface-2);text-align:center;padding:1rem}
+.drop-zone.over{background:var(--accent-soft)}
+.crumbs{padding:.45rem .55rem;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+#docker-banner .state-box{border-radius:14px;font-weight:650}
+.state-box.ok{background:var(--ok-soft);color:var(--ok)}
+.docker-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin:.9rem 0}
+@media (max-width:900px){#panel-terminal .toolbar,#panel-files .toolbar,#panel-docker .toolbar{top:64px}.docker-summary{grid-template-columns:repeat(2,1fr)}.term{height:380px}}
+/* 🔔 トースト */
+.toast-region{position:fixed;right:1rem;bottom:1rem;z-index:80;display:grid;gap:.55rem;max-width:min(420px,calc(100vw - 2rem))}
+.toast{padding:.85rem 1rem;border-radius:14px;background:#17213d;color:#eef2ff;box-shadow:0 16px 38px rgba(10,16,40,.3);font-weight:650;overflow-wrap:anywhere}
+.toast.ng{background:#5c1d18}.toast.ok{background:#123f2b}
+@media (max-width:760px){.toast-region{bottom:92px;left:1rem;right:1rem;max-width:none}}
 </style>
 </head>
 <body>
@@ -578,19 +705,21 @@ nav.tabs button svg{display:block;width:20px;height:20px}
 <p class="small-note" id="update-check" role="status" aria-live="polite"></p>
 <div class="layout">
 <nav class="tabs" role="tablist" aria-label="機能切替">
+<div class="nav-label">Control</div>
 <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>ダッシュボード</button>
 <button type="button" role="tab" data-tab="bots" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>Bot管理</button>
 <button type="button" role="tab" data-tab="terminal" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>ターミナル</button>
 <button type="button" role="tab" data-tab="files" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8A2 2 0 0 1 21 9.5v8A2 2 0 0 1 19 19.5H5A2 2 0 0 1 3 17.5z"/></svg>ファイル</button>
 <button type="button" role="tab" data-tab="docker" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>コンテナ</button>
+<div class="nav-foot">ショートカット<br><kbd>1</kbd>〜<kbd>5</kbd> 画面切替<br><kbd>/</kbd> Bot検索</div>
 </nav>
 <div class="panel" id="panel-dashboard">
-<section class="card" aria-label="サーバー概要">
+<section class="card dash-overview" aria-label="サーバー概要">
 <div class="section-head"><h2>サーバー概要</h2><span class="row"><span class="section-note" id="overview-note">ホストの素性と状態集計</span><button class="sub" id="ip-mask-toggle" type="button" aria-pressed="true">公開IPを表示</button></span></div>
 <div id="overview"><p class="loading">読み込み中…</p></div>
 </section>
 <section class="grid" id="metrics" aria-label="主要指標"></section>
-<section class="card">
+<section class="card dash-history">
 <div class="section-head"><h2>履歴グラフ</h2>
 <span class="row"><span class="period-toggle" role="group" aria-label="履歴の期間">
 <button class="sub" type="button" data-history-hours="24" aria-pressed="true">24時間</button>
@@ -627,7 +756,7 @@ nav.tabs button svg{display:block;width:20px;height:20px}
 <div class="section-head"><h2>監査ログ</h2><span class="section-note">直近の操作・認証イベント（新しい順）</span></div>
 <div id="audit"><p class="loading">読み込み中…</p></div>
 </section>
-<section class="card power" aria-label="電源コマンド">
+<section class="card power dash-power" aria-label="電源コマンド">
 <details>
 <summary><strong>電源</strong> <span class="section-note">危険操作（設定で明示的に有効化したときだけ使える opt-in 機能）</span></summary>
 <div id="power-body"><p class="loading">読み込み中…</p></div>
@@ -638,9 +767,10 @@ nav.tabs button svg{display:block;width:20px;height:20px}
 <section class="card">
 <div class="section-head"><h2>Bot 管理コンソール</h2><span class="section-note">各Botの状態・ログ・操作（操作は確認＋再認証＋監査ログ付き）</span></div>
 <div id="bots-list-wrap">
-<div class="row"><label>検索 <input type="search" id="bots-search" placeholder="Bot名・ユニット名"></label>
-<label>表示 <select id="bots-filter"><option value="all">すべて</option><option value="abnormal">異常のみ</option><option value="running">稼働中のみ</option><option value="stopped">意図的停止のみ</option></select></label>
+<div class="row toolbar bots-toolbar"><label>検索 <input type="search" id="bots-search" placeholder="Bot名・ユニット・コンテナ・イメージ"></label>
+<label>表示 <select id="bots-filter"><option value="all">すべて</option><option value="abnormal">異常のみ</option><option value="running">稼働中のみ</option><option value="stopped">意図的停止のみ</option><option value="container">コンテナのみ</option><option value="systemd">systemdのみ</option></select></label>
 <button class="sub" type="button" id="bots-reload">一覧を再読込</button></div>
+<div id="bots-summary"></div>
 <div id="bots-body"><p class="loading">読み込み中…</p></div>
 </div>
 <div id="bot-detail" hidden></div>
@@ -665,6 +795,7 @@ nav.tabs button svg{display:block;width:20px;height:20px}
 </section>
 </div>
 </div>
+<div class="toast-region" id="toast-region" aria-live="polite"></div>
 <div class="modal-overlay" id="power-modal" hidden>
 <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="power-modal-title">
 <h2 id="power-modal-title">電源操作の確認</h2>
@@ -903,11 +1034,16 @@ function metricCard(label, value, sub, percent, small, warnAt, ngAt,
     extraClass) {
   const width = percent == null ? 0 : Math.max(0, Math.min(100, percent));
   const level = metricLevel(percent, warnAt, ngAt);
+  const sparkKey = {"CPU": "cpu", "メモリ": "memory",
+    "ディスク /": "disk"}[label] || "";
   return '<div class="card metric ' + level +
     (extraClass ? " " + extraClass : "") + '"><div class="label">' +
     esc(label) + '</div><div class="value' + (small ? " small" : "") +
     '">' + esc(value) + '</div><div class="sub">' +
-    esc(sub || "") + '</div><div class="bar" role="progressbar" ' +
+    esc(sub || "") + "</div>" +
+    (sparkKey ? '<canvas class="spark" data-spark="' + sparkKey +
+      '" width="320" height="60" aria-hidden="true"></canvas>' : "") +
+    '<div class="bar" role="progressbar" ' +
     'aria-label="' + esc(label) + '" aria-valuemin="0" ' +
     'aria-valuemax="100" aria-valuenow="' + Math.round(width) +
     '"><i style="width:' + width + '%"></i></div></div>';
@@ -1148,7 +1284,45 @@ function renderOverview(o) {
     }
     packagesHtml += "</details>";
   }
-  box.innerHTML = '<div class="overview-grid">' +
+  const heroStat = function (label, value, sub, cls) {
+    return '<div class="hero-stat ' + (cls || "") +
+      '"><span class="k">' + esc(label) + '</span><span class="v">' +
+      value + '</span><span class="s">' + esc(sub || "") +
+      "</span></div>";
+  };
+  const guardCls = !guard.configured || !guard.available ? "warn"
+    : (guard.down || guard.failing ? "ng" : "ok");
+  const dockerCls = !docker.enabled ? "" :
+    (!docker.available ? "ng" : "ok");
+  const updateCls = updates.reboot_required ? "warn" :
+    (updates.available_count ? "warn" : "ok");
+  const hero = '<div class="overview-hero">' +
+    '<div class="hero-main"><div class="hero-kicker">' +
+    "Operations overview</div>" +
+    '<div class="hero-host">' + esc(o.hostname || "—") + "</div>" +
+    '<div class="hero-meta">' + esc(osName) + " / 稼働 " +
+    esc(uptimeText(o.uptime_seconds)) + "</div></div>" +
+    heroStat("ServerGuard",
+      guard.configured && guard.available
+        ? esc(guard.ok) + " / " + esc(guard.total) : "—",
+      guard.configured ? "自己監視チェック" : "未連携", guardCls) +
+    heroStat("Docker",
+      docker.enabled && docker.available
+        ? esc(docker.containers_running) + " / " +
+          esc(docker.containers_total) : "—",
+      docker.enabled ? "稼働中 / 全コンテナ" : "機能は無効",
+      dockerCls) +
+    heroStat("systemd",
+      systemd.available ? esc(systemd.running_units) + " 稼働" : "—",
+      systemd.failed_units ? "failed " + systemd.failed_units + " 件"
+        : "failed なし",
+      systemd.failed_units ? "ng" : "ok") +
+    heroStat("更新",
+      updates.available_count == null ? "—"
+        : esc(updates.available_count) + " 件",
+      updates.reboot_required ? "再起動が必要" : "再起動は不要",
+      updateCls) + "</div>";
+  box.innerHTML = hero + '<div class="overview-grid">' +
     '<div class="overview-group"><h3>システム</h3><dl>' + system +
     "</dl></div>" +
     '<div class="overview-group"><h3>ハードウェア・更新</h3><dl>' +
@@ -1187,6 +1361,7 @@ function renderMetrics(m) {
     metricCard("load average", load, "1分 / 5分 / 15分", null, true) +
     metricCard("稼働時間", uptimeText(m.uptime_seconds), "", null, true) +
     networkCard(m.network);
+  drawSparklines();
 }
 function drawChart(samples) {
   lastSamples = samples || [];
@@ -1224,6 +1399,18 @@ function drawChart(samples) {
   const yOf = function (v) {
     return padT + (1 - Math.max(0, Math.min(100, v)) / 100) * plotH;
   };
+  // ⚠️ 80% 警告ライン
+  ctx.save();
+  ctx.strokeStyle = styles.getPropertyValue("--warn").trim() ||
+    "#96600a";
+  ctx.setLineDash([7, 7]); ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(padL, yOf(80)); ctx.lineTo(w - padR, yOf(80));
+  ctx.stroke();
+  ctx.fillStyle = styles.getPropertyValue("--warn").trim() ||
+    "#96600a";
+  ctx.fillText("80%", w - padR - 42, yOf(80) - 8);
+  ctx.restore();
   series.forEach(function (pair) {
     const color = styles.getPropertyValue(pair[1]).trim() || "#1668b4";
     const points = [];
@@ -1255,9 +1442,41 @@ function drawChart(samples) {
       month: "numeric", day: "numeric",
       hour: "2-digit", minute: "2-digit"});
   };
+  drawSparklines();
   ctx.fillText(fmt(t0), padL, h - 8);
   const endText = fmt(t1);
   ctx.fillText(endText, w - padR - ctx.measureText(endText).width, h - 8);
+}
+// 📈 メトリクスカードのスパークライン
+function drawSparklines() {
+  const styles = getComputedStyle(document.documentElement);
+  const colors = {cpu: "--chart-cpu", memory: "--chart-memory",
+    disk: "--chart-disk"};
+  document.querySelectorAll("canvas[data-spark]").forEach(
+    function (canvas) {
+      const key = canvas.dataset.spark;
+      const values = (lastSamples || []).map(function (sample) {
+        return sample[key];
+      }).filter(function (v) { return v != null; });
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      if (values.length < 2) return;
+      const color = styles.getPropertyValue(colors[key]).trim() ||
+        "#4f46e5";
+      ctx.beginPath();
+      values.forEach(function (value, index) {
+        const x = index / (values.length - 1) * (w - 8) + 4;
+        const y = h - 5 - Math.max(0, Math.min(100, value)) /
+          100 * (h - 10);
+        if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = color; ctx.lineWidth = 3;
+      ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
+      ctx.lineTo(w - 4, h - 2); ctx.lineTo(4, h - 2);
+      ctx.closePath(); ctx.globalAlpha = 0.12;
+      ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1;
+    });
 }
 // 📌 履歴統計（メモリ警告・swap増加傾向）
 function renderHistory(history) {
@@ -1312,6 +1531,11 @@ function renderServices(data) {
         : s.active_state + " " + (s.sub_state || "");
       html += "<tr><td>" + esc(s.unit) +
         (s.label ? '<div class="muted">' + esc(s.label) + "</div>" : "") +
+        (s.runtime === "container"
+          ? ' <span class="runtime-badge container">Docker' +
+            (s.container && s.container.name
+              ? " " + esc(s.container.name) : "") + "</span>"
+          : "") +
         '</td><td><span class="badge ' + cls + '">' +
         esc(stateLabel) + "</span>" +
         (notOk ? ' <span class="badge ng">要確認</span>' : "") +
@@ -1387,9 +1611,11 @@ async function doAction(unit, action) {
     const data = await apiJsonWithReauth("/api/v1/services/" +
       encodeURIComponent(unit) + "/action",
       {action: action, confirm: true});
-    alert(data.message || "実行しました");
+    showToast(data.message || "実行しました", "ok");
     refresh();
-  } catch (e) { alert("操作に失敗しました: " + (e.message || e)); }
+  } catch (e) {
+    showToast("操作に失敗しました: " + (e.message || e), "ng");
+  }
 }
 function renderGuard(guard) {
   const box = document.getElementById("guard");
@@ -1845,13 +2071,60 @@ function disabledHtml(name, section) {
     "を追加して Portal を再起動すると使えます" +
     "（パスワード設定必須。危険性は README / SECURITY.md 参照）。</p></div>";
 }
+// 🔔 トースト通知（alert の置き換え）
+function showToast(message, kind) {
+  const region = document.getElementById("toast-region");
+  if (!region) { window.showToast(message); return; }
+  const toast = document.createElement("div");
+  toast.className = "toast" + (kind ? " " + kind : "");
+  toast.textContent = message;
+  region.appendChild(toast);
+  setTimeout(function () { toast.remove(); }, 5200);
+}
+// ⌨️ キーボードショートカット（入力中は無効）
+document.addEventListener("keydown", function (e) {
+  const tag = (e.target && e.target.tagName) || "";
+  if (e.metaKey || e.ctrlKey || e.altKey ||
+      ["INPUT", "TEXTAREA", "SELECT"].indexOf(tag) >= 0 ||
+      e.target.isContentEditable) return;
+  const tabs = ["dashboard", "bots", "terminal", "files", "docker"];
+  if (/^[1-5]$/.test(e.key)) {
+    const btn = document.querySelector(
+      'nav.tabs button[data-tab="' + tabs[Number(e.key) - 1] + '"]');
+    if (btn) btn.click();
+  } else if (e.key === "/") {
+    e.preventDefault();
+    const botsBtn = document.querySelector(
+      'nav.tabs button[data-tab="bots"]');
+    if (botsBtn) botsBtn.click();
+    const search = document.getElementById("bots-search");
+    if (search) search.focus();
+  }
+});
 // 🤖 Bot 管理コンソール
 let botsData = [];
 let botsAllowActions = false;
 let botDetailState = null;
 let botLogTimer = null;
 const BOT_CATEGORY_ORDER = ["nightcalm", "inner", "public", "sabanpu",
-  "atlas", "voice", "pm2", "infra", "other", "stopped"];
+  "standalone", "atlas", "voice", "pm2", "infra", "other", "stopped"];
+function botRuntime(bot) {
+  if (bot.kind === "pm2") return "pm2";
+  return bot.runtime || "systemd";
+}
+function runtimeBadge(bot) {
+  const runtime = botRuntime(bot);
+  const label = runtime === "container"
+    ? "Docker" + (bot.container && bot.container.name
+      ? " " + bot.container.name : "")
+    : runtime;
+  return '<span class="runtime-badge ' + esc(runtime) + '">' +
+    esc(label) + "</span>";
+}
+function botInitial(label) {
+  const text = String(label || "?").trim();
+  return esc(text ? text.slice(0, 1).toUpperCase() : "?");
+}
 function botStatusBadge(bot) {
   if (!bot.ok) return '<span class="badge ng">異常</span>';
   if (bot.expected === "stopped") {
@@ -1877,14 +2150,35 @@ function renderBotList() {
     .toLowerCase();
   const filter = document.getElementById("bots-filter").value;
   const abnormal = botsData.filter(function (b) { return !b.ok; });
-  let html = '<p class="muted">全 ' + botsData.length + " 件" +
-    (abnormal.length
-      ? '　<span class="ng-text">異常 ' + abnormal.length + " 件: " +
-        esc(abnormal.map(function (b) { return b.label; }).join("、")) +
-        "</span>"
-      : "　異常はありません") +
-    (botsAllowActions ? "" :
-      "　（操作は無効です。allow_actions が必要）") + "</p>";
+  const running = botsData.filter(function (b) {
+    return b.ok && b.expected !== "stopped";
+  });
+  const stopped = botsData.filter(function (b) {
+    return b.expected === "stopped";
+  });
+  const containers = botsData.filter(function (b) {
+    return botRuntime(b) === "container";
+  });
+  const kpi = function (label, value, sub, cls) {
+    return '<div class="kpi ' + (cls || "") + '"><div class="k">' +
+      esc(label) + '</div><div class="v">' + esc(value) +
+      '</div><div class="s">' + esc(sub || "") + "</div></div>";
+  };
+  document.getElementById("bots-summary").innerHTML =
+    '<div class="kpi-grid">' +
+    kpi("管理対象", botsData.length + " 件",
+      botsAllowActions ? "操作は有効" : "操作は無効") +
+    kpi("稼働中", running.length + " 件", "期待どおり稼働", "ok") +
+    kpi("異常", abnormal.length + " 件",
+      abnormal.length ? abnormal.map(function (b) {
+        return b.label;
+      }).join("、") : "異常はありません",
+      abnormal.length ? "ng" : "ok") +
+    kpi("コンテナ", containers.length + " 件",
+      "Docker 経由で状態・ログ・操作") +
+    kpi("意図的停止", stopped.length + " 件",
+      "Portal から起動しません") + "</div>";
+  let html = "";
   BOT_CATEGORY_ORDER.forEach(function (category) {
     const group = botsData.filter(function (b) {
       if (b.category !== category) return false;
@@ -1892,29 +2186,49 @@ function renderBotList() {
       if (filter === "running" &&
           !(b.ok && b.expected !== "stopped")) return false;
       if (filter === "stopped" && b.expected !== "stopped") return false;
-      if (query && (b.label + " " + b.id).toLowerCase()
-          .indexOf(query) < 0) return false;
+      if ((filter === "container" || filter === "systemd") &&
+          botRuntime(b) !== filter) return false;
+      const searchable = [b.label, b.id, b.category_label,
+        botRuntime(b), b.container && b.container.name,
+        b.container && b.container.image].filter(Boolean).join(" ");
+      if (query && searchable.toLowerCase().indexOf(query) < 0) {
+        return false;
+      }
       return true;
     });
     if (!group.length) return;
-    html += "<h3>" + esc(group[0].category_label) + "（" +
-      group.length + "）</h3>";
+    html += '<section class="bot-category"><div ' +
+      'class="bot-category-head"><h3>' +
+      esc(group[0].category_label) + '</h3><span class="count">' +
+      group.length + " 件</span></div>";
     html += '<div class="scroll"><table><thead><tr><th>Bot</th>' +
-      "<th>状態</th><th>稼働時間</th><th>再起動</th><th>メモリ</th>" +
-      "<th>ユニット / プロセス</th><th></th></tr></thead><tbody>";
+      "<th>状態</th><th>実行基盤</th><th>稼働時間</th><th>再起動</th>" +
+      "<th>メモリ</th><th>ユニット / コンテナ</th><th></th>" +
+      "</tr></thead><tbody>";
     group.forEach(function (b) {
       html += '<tr class="' + (b.ok ? "" : "row-ng") + '"><td>' +
-        esc(b.label) + "</td><td>" + botStatusBadge(b) +
+        '<div class="bot-cell"><span class="bot-avatar" ' +
+        'aria-hidden="true">' + botInitial(b.label) + "</span><span>" +
+        '<span class="bot-name">' + esc(b.label) + "</span>" +
+        '<div class="bot-sub">' + esc(b.category_label) +
+        "</div></span></div></td><td>" + botStatusBadge(b) +
         ' <span class="muted">' + esc(b.active_state) +
         (b.sub_state ? " / " + esc(b.sub_state) : "") + "</span></td>" +
+        "<td>" + runtimeBadge(b) + "</td>" +
         "<td>" + esc(uptimeText(b.uptime_seconds)) + "</td><td>" +
         esc(b.restarts == null ? "—" : b.restarts) + "</td><td>" +
-        esc(bytes(b.memory_bytes)) + '</td><td><code>' + esc(b.id) +
-        '</code></td><td><button class="sub" type="button" ' +
+        esc(bytes(b.memory_bytes)) +
+        (b.cpu_percent ? '<div class="bot-sub">CPU ' +
+          esc(b.cpu_percent) + "</div>" : "") +
+        '</td><td><code>' + esc(b.id) + "</code>" +
+        (b.container && b.container.image
+          ? '<div class="bot-sub">' + esc(b.container.image) +
+            "</div>" : "") +
+        '</td><td><button class="sub" type="button" ' +
         'data-bot-kind="' + esc(b.kind) + '" data-bot-id="' +
         esc(b.id) + '">詳細</button></td></tr>';
     });
-    html += "</tbody></table></div>";
+    html += "</tbody></table></div></section>";
   });
   box.innerHTML = html || '<p class="empty">該当する Bot がありません。</p>';
   box.querySelectorAll("[data-bot-id]").forEach(function (btn) {
@@ -1970,14 +2284,37 @@ function renderBotDetail(data) {
   const isPm2 = data.kind === "pm2";
   const running = isPm2 ? d.status === "online"
     : d.active_state === "active";
-  let html = '<div class="row"><button class="sub" type="button" ' +
-    'id="bot-back">← 一覧へ戻る</button><h3 style="margin:0">' +
-    esc(data.label) + "</h3>" +
+  const runtimeBot = {kind: data.kind, runtime: data.runtime,
+    container: data.container};
+  let html = '<div class="bot-detail-hero"><div ' +
+    'class="bot-detail-title"><span class="bot-avatar" ' +
+    'aria-hidden="true">' + botInitial(data.label) + "</span><span>" +
+    "<h3>" + esc(data.label) + "</h3>" +
+    '<span class="muted">' + esc(data.category_label) + " / " +
+    esc(data.id) + "</span></span></div>" +
+    '<div class="bot-detail-actions">' +
     botStatusBadge({ok: data.ok !== false &&
       (isPm2 ? true : data.ok),
       expected: isPm2 ? (running ? "running" : "stopped")
-        : data.expected}) +
-    ' <span class="muted">' + esc(data.category_label) + "</span></div>";
+        : data.expected}) + runtimeBadge(runtimeBot) +
+    '<button class="sub" type="button" id="bot-back">' +
+    "← 一覧へ戻る</button></div></div>";
+  const detailKpi = function (label, value, sub) {
+    return '<div class="kpi"><div class="k">' + esc(label) +
+      '</div><div class="v">' + esc(value) + '</div><div class="s">' +
+      esc(sub || "") + "</div></div>";
+  };
+  html += '<div class="detail-kpis">' +
+    detailKpi("状態", running ? "稼働中" : "停止中",
+      isPm2 ? d.status : d.active_state + " / " + d.sub_state) +
+    detailKpi("稼働時間", uptimeText(d.uptime_seconds),
+      data.runtime === "container" ? "コンテナ起動から" : "") +
+    detailKpi("メモリ", bytes(d.memory_bytes),
+      data.cpu_percent ? "CPU " + data.cpu_percent : "") +
+    detailKpi("再起動", d.restarts == null ? "—" : d.restarts + " 回",
+      data.container && data.container.health
+        ? "health: " + data.container.health : "") + "</div>";
+  html += '<section class="detail-section"><h4>実行基盤</h4>';
   if (isPm2) {
     html += detailRows([
       ["プロセス名", "<code>" + esc(d.name) + "</code>"],
@@ -2014,11 +2351,23 @@ function renderBotDetail(data) {
       ["有効化状態", esc(d.unit_file_state || "—") +
         (d.result ? " / 結果 " + esc(d.result) : "")],
     ]);
+    if (data.container) {
+      html += detailRows([
+        ["コンテナ", "<code>" + esc(data.container.name) + "</code>"],
+        ["イメージ", "<code>" + esc(data.container.image || "—") +
+          "</code>"],
+        ["health", esc(data.container.health || "—")],
+        ["再起動ポリシー", esc(data.container.restart_policy || "—")],
+        ["ネットワーク", esc(Array.isArray(data.container.networks)
+          ? data.container.networks.join(", ")
+          : data.container.networks || "—")],
+      ]);
+    }
     const locations = data.config_locations || [];
     if (locations.length) {
       html += "<h4>設定ファイルの所在</h4>" +
         '<p class="muted">env はキー名のみ表示します（値は表示' +
-        "しません）。</p><ul>";
+        "しません）。</p>" + '<ul class="location-list">';
       locations.forEach(function (loc) {
         html += "<li>" + esc(loc.kind) + ": <code>" + esc(loc.path) +
           "</code>" +
@@ -2029,10 +2378,12 @@ function renderBotDetail(data) {
       html += "</ul>";
     }
   }
+  html += "</section>";
   const checks = data.guard_checks || [];
-  html += "<h4>ServerGuard チェック</h4>";
+  html += '<section class="detail-section"><h4>ServerGuard ' +
+    "チェック</h4>";
   html += checks.length
-    ? "<ul>" + checks.map(function (c) {
+    ? '<ul class="guard-list">' + checks.map(function (c) {
         return "<li>" + (c.status === "ok"
           ? '<span class="badge ok">ok</span>'
           : '<span class="badge ng">' + esc(c.status) + "</span>") +
@@ -2040,11 +2391,13 @@ function renderBotDetail(data) {
           esc(c.detail || "") + "</li>";
       }).join("") + "</ul>"
     : '<p class="muted">関連する Guard チェックはありません。</p>';
+  html += "</section>";
   const canAct = data.allow_actions && !data.protected &&
     data.expected !== "stopped";
-  html += "<h4>設定</h4>" +
-    '<div id="bot-settings"><p class="loading">読み込み中…</p></div>';
-  html += "<h4>操作</h4>";
+  html += '<section class="detail-section"><h4>設定</h4>' +
+    '<div id="bot-settings"><p class="loading">読み込み中…</p></div>' +
+    "</section>";
+  html += '<section class="detail-section"><h4>操作</h4>';
   if (data.protected) {
     html += '<p class="muted">管理経路を失うため Portal からは' +
       "操作できません。</p>";
@@ -2067,9 +2420,12 @@ function renderBotDetail(data) {
         '" data-bot-action="' + action + '"' +
         (disabled ? " disabled" : "") + ">" + label + "</button>";
     }).join("") +
-    '<span class="muted">確認＋パスワード再認証＋監査ログ付き</span></div>';
-  html += "<h4>ログ</h4>" +
-    '<div class="row"><label>行数 <select id="bot-log-lines">' +
+    '<span class="muted">確認＋パスワード再認証＋監査ログ付き' +
+    (data.runtime === "container"
+      ? "（Docker コンテナへ実行）" : "") + "</span></div></section>";
+  html += '<section class="detail-section"><h4>ログ</h4>' +
+    '<div class="row toolbar log-toolbar"><label>行数 ' +
+    '<select id="bot-log-lines">' +
     [100, 200, 500, 1000].map(function (n) {
       return '<option value="' + n + '"' +
         (n === 200 ? " selected" : "") + ">" + n + "</option>";
@@ -2089,7 +2445,7 @@ function renderBotDetail(data) {
     "コピー</button>" +
     '<button class="sub" type="button" id="bot-log-latest">' +
     "最新へ</button></div>" +
-    '<pre id="bot-logs" class="log-view">読み込み中…</pre>';
+    '<pre id="bot-logs" class="log-view">読み込み中…</pre></section>';
   box.innerHTML = html;
   document.getElementById("bot-back")
     .addEventListener("click", closeBotDetail);
@@ -2161,9 +2517,9 @@ async function doBotAction(data, action) {
   try {
     const result = await apiJsonWithReauth(path,
       {action: action, confirm: true});
-    alert(result.message || "実行しました");
+    showToast(result.message || "実行しました", "ok");
   } catch (e) {
-    alert("操作に失敗しました: " + (e.message || e));
+    showToast("操作に失敗しました: " + (e.message || e), "ng");
   }
   openBotDetail(data.kind, data.id);
 }
@@ -2225,6 +2581,7 @@ function renderBotSettings(data, settings) {
       (settings.env_path ? "　env: <code>" +
         esc(settings.env_path) + "</code>" : "") + "</p>";
   }
+  html += '<div class="settings-grid">';
   (settings.fields || []).forEach(function (field, index) {
     html += '<div class="setting-field" data-index="' + index + '">' +
       "<label><strong>" + esc(field.label) + "</strong>" +
@@ -2267,6 +2624,7 @@ function renderBotSettings(data, settings) {
     }
     html += "</div>";
   });
+  html += "</div>";
   if (settings.bump_state && settings.bump_state.length) {
     html += "<h5>検知状態</h5><ul>" + settings.bump_state.map(
       function (row) {
@@ -2348,6 +2706,7 @@ function collectSettingValue(field, wrap) {
 async function saveBotSettings(data, settings) {
   const box = document.getElementById("bot-settings");
   const changes = {};
+  html += '<div class="settings-grid">';
   (settings.fields || []).forEach(function (field, index) {
     if (!field.editable) return;
     const wrap = box.querySelector(
@@ -2565,7 +2924,7 @@ function openPowerModal(action) {
   const delay = powerDelayMinutes();
   const max = features.power.max_delay_minutes;
   if (!Number.isInteger(delay) || delay < 0 || delay > max) {
-    alert("遅延は 0〜" + max + " 分の整数にしてください。");
+    showToast("遅延は 0〜" + max + " 分の整数にしてください。");
     return;
   }
   const reason = document.getElementById("power-reason").value.trim();
@@ -2610,7 +2969,7 @@ async function executePower(replace) {
       replace: Boolean(replace)
     });
     closePowerModal();
-    alert(pending.hostname + " の" + powerActionLabel(pending.action) +
+    showToast(pending.hostname + " の" + powerActionLabel(pending.action) +
       "を" + powerDelayLabel(pending.delay) + "に予約しました。");
     refresh();
   } catch (e) {
@@ -2619,7 +2978,7 @@ async function executePower(replace) {
       executePower(true);
       return;
     }
-    alert("実行できません: " + e.message);
+    showToast("実行できません: " + e.message);
   }
 }
 async function cancelPower() {
@@ -2630,9 +2989,9 @@ async function cancelPower() {
       confirm: true,
       message: document.getElementById("power-reason").value.trim()
     });
-    alert("電源予約をキャンセルしました。");
+    showToast("電源予約をキャンセルしました。");
     refresh();
-  } catch (e) { alert("キャンセルできません: " + e.message); }
+  } catch (e) { showToast("キャンセルできません: " + e.message); }
 }
 document.getElementById("power-modal-input")
   .addEventListener("input", function () {
@@ -2844,7 +3203,7 @@ async function attachTerminal(id) {
     termTimer = setInterval(pollTerminal, 300);
     resizeTerminal();
     focusTerminal();
-  } catch (e) { alert("再接続できません: " + e.message); }
+  } catch (e) { showToast("再接続できません: " + e.message); }
 }
 function termRemainingText(data) {
   const parts = [];
@@ -2871,7 +3230,7 @@ async function startTerminal() {
     pollTerminal();
     termTimer = setInterval(pollTerminal, 300);
     focusTerminal();
-  } catch (e) { alert("開始できません: " + e.message); }
+  } catch (e) { showToast("開始できません: " + e.message); }
 }
 async function closeTerminal() {
   if (!termId) return;
@@ -3380,7 +3739,7 @@ function renderFileActions() {
     async function () {
       const checked = Array.from(document.querySelectorAll(
         "[data-select]:checked"));
-      if (!checked.length) { alert("選択がありません"); return; }
+      if (!checked.length) { showToast("選択がありません"); return; }
       if (!confirm(checked.length +
           " 件を削除しますか？（ゴミ箱へ移動します）")) return;
       for (const box of checked) {
@@ -3388,7 +3747,7 @@ function renderFileActions() {
         await apiJson("/api/v1/files/delete", {root: fileRoot,
           path: joinPath(filePath, entry.name), confirm: true,
           recursive: entry.type === "dir"})
-          .catch(function (e) { alert(entry.name + ": " + e.message); });
+          .catch(function (e) { showToast(entry.name + ": " + e.message); });
       }
       loadFiles();
     });
@@ -3396,7 +3755,7 @@ function renderFileActions() {
 async function uploadFiles(files) {
   if (!files.length) return;
   if (!features.files.allow_write) {
-    alert("書き込みは許可されていません"); return;
+    showToast("書き込みは許可されていません"); return;
   }
   const status = document.getElementById("file-upload-status");
   let done = 0;
@@ -3417,7 +3776,7 @@ async function uploadFiles(files) {
     }
     const data = await res.json().catch(function () { return {}; });
     if (!res.ok) {
-      alert("アップロード失敗: " + file.name + " " +
+      showToast("アップロード失敗: " + file.name + " " +
         (data.message || res.status));
     }
     done += 1;
@@ -3463,7 +3822,7 @@ async function searchFiles() {
         }
       });
     });
-  } catch (e) { alert("検索失敗: " + e.message); }
+  } catch (e) { showToast("検索失敗: " + e.message); }
 }
 function joinPath(base, name) {
   return base ? base + "/" + name : name;
@@ -3472,7 +3831,7 @@ async function fileOp(path, payload) {
   try {
     await apiJson(path, payload);
     loadFiles();
-  } catch (e) { alert("失敗: " + e.message); }
+  } catch (e) { showToast("失敗: " + e.message); }
 }
 async function loadFiles() {
   if (!features.files.enabled ||
@@ -3643,7 +4002,7 @@ function renderFileList() {
            confirm: true, recursive: entry.type === "dir",
            permanent: true});
         loadFiles();
-      } catch (e) { alert("失敗: " + e.message); }
+      } catch (e) { showToast("失敗: " + e.message); }
     });
   });
   list.querySelectorAll("[data-delete]").forEach(function (btn) {
@@ -3686,9 +4045,9 @@ async function openFile(path) {
         openEditor(path + "（末尾表示・編集不可）", tail.content,
           false, true);
         return;
-      } catch (e2) { alert("開けません: " + e2.message); return; }
+      } catch (e2) { showToast("開けません: " + e2.message); return; }
     }
-    alert("開けません: " + e.message);
+    showToast("開けません: " + e.message);
   }
 }
 function openEditor(path, content, isNew, readonly) {
@@ -3732,10 +4091,10 @@ function openEditor(path, content, isNew, readonly) {
       await apiJson("/api/v1/files/write", {root: fileRoot, path: path,
         content: document.getElementById("editor-text").value,
         overwrite: !isNew});
-      alert("保存しました");
+      showToast("保存しました", "ok");
       updateMeta(false);
       loadFiles();
-    } catch (e) { alert("保存失敗: " + e.message); }
+    } catch (e) { showToast("保存失敗: " + e.message, "ng"); }
   });
   box.scrollIntoView({behavior: "smooth"});
 }
@@ -3784,7 +4143,7 @@ function initDocker() {
     '<option>1000</option></select></label>' +
     '<label class="muted"><input type="checkbox" id="docker-log-ts"> 時刻付き</label>' +
     '<span class="muted" id="docker-status"></span></div>' +
-    '<div id="docker-banner"></div>' +
+    '<div id="docker-banner"></div><div id="docker-summary"></div>' +
     '<div id="docker-containers"></div><div id="docker-detail"></div>' +
     "<h3>イメージ</h3>" + '<div class="scroll" id="docker-images">' +
     '<p class="empty">なし</p></div>' +
@@ -3870,14 +4229,37 @@ async function loadDocker() {
         '">ログ</button>';
       if (features.docker.allow_actions) {
         ["start", "stop", "restart"].forEach(function (action) {
+          const disabled = (action === "start" && running) ||
+            (action !== "start" && !running);
           html += '<button type="button" data-docker-action="' + action +
             '" data-idx="' + idx + '"' +
-            (action === "stop" ? ' class="danger"' : "") + ">" +
+            (action === "stop" ? ' class="danger sub"' : ' class="sub"') +
+            (disabled ? " disabled" : "") + ">" +
             action + "</button>";
         });
       }
       html += "</td></tr>";
     });
+    const allContainers = data.containers || [];
+    const runningCount = allContainers.filter(function (c) {
+      return String(c.state).toLowerCase() === "running";
+    }).length;
+    const healthyCount = allContainers.filter(function (c) {
+      return c.health === "healthy";
+    }).length;
+    const dockerKpi = function (label, value, sub, cls) {
+      return '<div class="kpi ' + (cls || "") + '"><div class="k">' +
+        esc(label) + '</div><div class="v">' + esc(value) +
+        '</div><div class="s">' + esc(sub || "") + "</div></div>";
+    };
+    document.getElementById("docker-summary").innerHTML =
+      '<div class="docker-summary">' +
+      dockerKpi("コンテナ", allContainers.length + " 件",
+        "表示中 " + containers.length + " 件") +
+      dockerKpi("稼働中", runningCount + " 件", "running", "ok") +
+      dockerKpi("healthy", healthyCount + " 件", "healthcheck") +
+      dockerKpi("操作", features.docker.allow_actions ? "有効" : "無効",
+        "確認＋再認証＋監査ログ付き") + "</div>";
     document.getElementById("docker-containers").innerHTML =
       '<div class="scroll">' + html + "</tbody></table></div>" +
       (containers.length ? "" :
@@ -3902,7 +4284,7 @@ function bindDockerButtons(containers) {
           encodeURIComponent(c.id || c.name) + "/inspect");
         showDockerDetail(c.name + " 詳細",
           JSON.stringify(data, null, 2));
-      } catch (e) { alert("取得失敗: " + e.message); }
+      } catch (e) { showToast("取得失敗: " + e.message, "ng"); }
     });
   });
   box.querySelectorAll("[data-logs]").forEach(function (btn) {
@@ -3916,7 +4298,7 @@ function bindDockerButtons(containers) {
           (ts ? "&timestamps=1" : ""));
         showDockerDetail(c.name + " ログ",
           (data.lines || []).join("\\n") || "（ログなし）");
-      } catch (e) { alert("取得失敗: " + e.message); }
+      } catch (e) { showToast("取得失敗: " + e.message, "ng"); }
     });
   });
   box.querySelectorAll("[data-docker-action]").forEach(function (btn) {
@@ -3929,7 +4311,7 @@ function bindDockerButtons(containers) {
           encodeURIComponent(c.id || c.name) + "/action",
           {action: action, confirm: true});
         loadDocker();
-      } catch (e) { alert("操作失敗: " + e.message); }
+      } catch (e) { showToast("操作失敗: " + e.message, "ng"); }
     });
   });
 }
@@ -4184,6 +4566,14 @@ width:46px;height:46px;border-radius:14px}
 button[type="submit"]{background:linear-gradient(135deg,var(--accent),
 var(--accent-strong));border-radius:12px}
 input{border-radius:12px}
+/* 🎨 本格UI: ログイン */
+body{background:radial-gradient(900px 500px at 85% -120px,#3b3f8f,transparent 62%),radial-gradient(760px 460px at -10% 110%,#0f766e,transparent 58%),#111936}
+.card{width:min(430px,100%);padding:2.2rem 2.1rem;border:1px solid rgba(255,255,255,.16);box-shadow:0 28px 70px rgba(0,0,0,.38)}
+.brand-mark{width:52px;height:52px;border-radius:16px}
+h1{font-size:1.45rem;letter-spacing:-.01em}
+.sub{margin:.75rem 0 1.35rem}
+button.ghost{margin-top:.8rem}
+@media (max-width:560px){.card{padding:1.6rem 1.35rem}}
 </style>
 </head>
 <body>

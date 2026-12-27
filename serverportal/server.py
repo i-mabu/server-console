@@ -106,6 +106,85 @@ def _fetch_latest_release(repo: str) -> dict[str, Any]:
     return payload
 
 
+
+# 🐳 コンテナ化 Bot の状態変換
+_MEMORY_UNIT_BYTES = {
+    "b": 1, "kib": 1024, "mib": 1024 ** 2, "gib": 1024 ** 3,
+    "kb": 1000, "mb": 1000 ** 2, "gb": 1000 ** 3,
+}
+
+
+def parse_memory_usage(text: str) -> int | None:
+    """docker stats の "12.3MiB / 256MiB" から使用量をバイト化する。"""
+    match = re.match(r"\s*([0-9.]+)\s*([A-Za-z]+)",
+                     str(text or ""))
+    if not match:
+        return None
+    unit = _MEMORY_UNIT_BYTES.get(match.group(2).lower())
+    if unit is None:
+        return None
+    try:
+        return int(float(match.group(1)) * unit)
+    except ValueError:
+        return None
+
+
+def container_runtime(container: dict[str, Any] | None,
+                      inspect: dict[str, Any] | None = None,
+                      stats: dict[str, Any] | None = None
+                      ) -> dict[str, Any]:
+    """コンテナ状態を Bot 一覧・詳細の共通形へそろえる。"""
+    if not container:
+        return {"runtime": "container", "available": False,
+                "active_state": "unknown", "sub_state": "not found",
+                "ok": False, "main_pid": None, "restarts": None,
+                "memory_bytes": None, "uptime_seconds": None,
+                "container": None}
+    state = str(container.get("state", "")).lower()
+    running = state == "running"
+    inspect = inspect or {}
+    state_info = inspect.get("state") or {}
+    started_at = None
+    started_text = str(state_info.get("started_at", ""))
+    if running and started_text:
+        try:
+            started_at = int(datetime.fromisoformat(
+                started_text.replace("Z", "+00:00")).timestamp())
+        except ValueError:
+            started_at = None
+    return {
+        "runtime": "container",
+        "available": True,
+        "active_state": "active" if running else "inactive",
+        "sub_state": state or str(container.get("status", "")),
+        "ok": running,
+        "main_pid": None,
+        "restarts": inspect.get("restart_count"),
+        "memory_bytes": parse_memory_usage(
+            str((stats or {}).get("memory_usage", ""))),
+        "cpu_percent": str((stats or {}).get("cpu_percent", "")),
+        "uptime_seconds": (max(0, int(time.time()) - started_at)
+                           if started_at else None),
+        "started_at": started_at,
+        "container": {
+            "name": container.get("name", ""),
+            "id": container.get("id", ""),
+            "image": container.get("image", ""),
+            "state": state,
+            "status": container.get("status", ""),
+            "health": inspect.get("health")
+            or container.get("health", ""),
+            "networks": inspect.get("networks")
+            or container.get("networks", ""),
+            "ports": inspect.get("ports", []),
+            "mounts": inspect.get("mounts", []),
+            "restart_policy": inspect.get("restart_policy", ""),
+            "user": inspect.get("user", ""),
+            "working_dir": inspect.get("working_dir", ""),
+            "exit_code": state_info.get("exit_code"),
+        },
+    }
+
 # 🔄 アプリケーション状態
 class PortalApp:
     def __init__(self, cfg: dict[str, Any]) -> None:
@@ -228,6 +307,75 @@ class PortalApp:
                 self.cfg.get("services", []))
         except ConfigError:
             return []
+
+    def container_map(self) -> dict[str, dict[str, Any]]:
+        """設定済みコンテナ名から現在のコンテナ状態を引く。"""
+        names = {str(e.get("container", ""))
+                 for e in self.service_settings()
+                 if e.get("container")}
+        if not names or not self.docker.enabled:
+            return {}
+        try:
+            return {str(c.get("name", "")): c
+                    for c in self.docker.containers()
+                    if str(c.get("name", "")) in names}
+        except DockerError:
+            return {}
+
+    def container_stats_map(self) -> dict[str, dict[str, Any]]:
+        if not any(e.get("container")
+                   for e in self.service_settings()) \
+                or not self.docker.enabled:
+            return {}
+        try:
+            return {str(c.get("name", "")): c
+                    for c in self.docker.stats()}
+        except DockerError:
+            return {}
+
+    def container_inspect(self, name: str) -> dict[str, Any] | None:
+        if not name or not self.docker.enabled:
+            return None
+        try:
+            return self.docker.inspect(name)
+        except DockerError:
+            return None
+
+    def verify_container(self, name: str, _store_path: str = "",
+                         _heartbeat_before: int | None = None
+                         ) -> dict[str, Any]:
+        """設定保存後のコンテナ稼働と直近ログのエラーを確認する。"""
+        deadline = time.time() + 30
+        runtime: dict[str, Any] = {}
+        while time.time() < deadline:
+            containers = self.container_map()
+            runtime = container_runtime(containers.get(name))
+            if runtime["ok"]:
+                break
+            time.sleep(1)
+        errors: list[str] = []
+        sync_ok = False
+        log_deadline = time.time() + 20
+        while True:
+            try:
+                lines = self.docker.logs(
+                    name, tail=80).get("lines", [])
+            except DockerError:
+                lines = []
+            errors = [line[-200:] for line in lines
+                      if re.search(r"\b(ERROR|Traceback|CRITICAL)\b",
+                                   line)]
+            sync_ok = any("コマンドを同期しました" in line
+                          or "が起動しました" in line
+                          or "ログイン" in line for line in lines)
+            if sync_ok or errors or time.time() >= log_deadline:
+                break
+            time.sleep(2)
+        active = bool(runtime.get("ok"))
+        return {"active": active, "errors": errors[-5:],
+                "heartbeat_before": None, "heartbeat_after": None,
+                "heartbeat_ok": True, "sync_ok": sync_ok,
+                "ok": active and not errors}
 
     def audit_entries(self, limit: int = 100) -> list[dict[str, Any]]:
         """監査ログ末尾から新しい順に最大 ``limit`` 件を返す。
@@ -653,9 +801,22 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 return
             if path == "/api/v1/services":
                 services = []
+                containers = app.container_map()
                 for entry in app.service_settings():
                     status = service_status(entry["unit"])
                     expected = entry.get("expected", "running")
+                    container_name = str(entry.get("container", ""))
+                    runtime = None
+                    if container_name:
+                        runtime = container_runtime(
+                            containers.get(container_name))
+                        status = {**status,
+                                  "active_state":
+                                  runtime["active_state"],
+                                  "sub_state": runtime["sub_state"],
+                                  "description":
+                                  status.get("description", "")
+                                  + f"（Docker: {container_name}）"}
                     if expected == "stopped":
                         # 💡 failed は「止まっているのが正常」とは言えない
                         ok = status["active_state"] == "inactive"
@@ -666,6 +827,9 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                         "expected": expected,
                         "label": entry.get("label") or entry["unit"],
                         "ok": ok,
+                        "runtime": ("container" if container_name
+                                    else "systemd"),
+                        "container": (runtime or {}).get("container"),
                     })
                 self._json(200, {
                     "services": services,
@@ -677,9 +841,9 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             if path.startswith("/api/v1/services/") \
                     and path.endswith("/logs"):
                 unit = unquote(path[len("/api/v1/services/"):-len("/logs")])
-                # 💡 services は正規化済みテーブル一覧のため unit で照合
-                if unit not in {e["unit"]
-                                for e in app.service_settings()}:
+                entries = {e["unit"]: e
+                           for e in app.service_settings()}
+                if unit not in entries:
                     self._json(404, {"error": "not_configured",
                                      "message": "設定済みサービスではありません"})
                     return
@@ -687,6 +851,23 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                     lines = int(query.get("lines", ["100"])[0])
                 except ValueError:
                     lines = 100
+                container_name = str(
+                    entries[unit].get("container", ""))
+                if container_name:
+                    try:
+                        log_lines = app.docker.logs(
+                            container_name,
+                            tail=max(1, min(lines, 1000))
+                        ).get("lines", [])
+                    except DockerError as exc:
+                        self._json(exc.status,
+                                   {"error": "docker",
+                                    "message": str(exc)})
+                        return
+                    self._json(200, {"unit": unit,
+                                     "runtime": "container",
+                                     "lines": log_lines})
+                    return
                 self._json(200, {"unit": unit,
                                  "lines": service_logs(unit, lines)})
                 return
@@ -1337,14 +1518,26 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             checks = self._guard_checks()
             if path == "/api/v1/bots":
                 bots = []
+                containers = app.container_map()
+                stats = app.container_stats_map()
                 for entry in app.service_settings():
                     detail = unit_detail(entry["unit"])
                     expected = entry.get("expected", "running")
+                    container_name = str(entry.get("container", ""))
+                    runtime = None
+                    if container_name:
+                        runtime = container_runtime(
+                            containers.get(container_name),
+                            app.container_inspect(container_name),
+                            stats.get(container_name))
+                    active_state = (runtime["active_state"]
+                                    if runtime else
+                                    detail["active_state"])
                     if expected == "stopped":
-                        ok = detail["active_state"] == "inactive"
+                        ok = active_state == "inactive"
                         category = "stopped"
                     else:
-                        ok = detail["active_state"] == "active"
+                        ok = active_state == "active"
                         category = categorize(entry["unit"],
                                               entry.get("label", ""))
                     bots.append({
@@ -1356,12 +1549,27 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                             category, category),
                         "expected": expected,
                         "ok": ok,
-                        "active_state": detail["active_state"],
-                        "sub_state": detail["sub_state"],
-                        "main_pid": detail["main_pid"],
-                        "restarts": detail["restarts"],
-                        "memory_bytes": detail["memory_bytes"],
-                        "uptime_seconds": detail["uptime_seconds"],
+                        "active_state": active_state,
+                        "sub_state": (runtime["sub_state"]
+                                      if runtime else
+                                      detail["sub_state"]),
+                        "main_pid": (runtime["main_pid"]
+                                     if runtime else
+                                     detail["main_pid"]),
+                        "restarts": (runtime["restarts"]
+                                     if runtime else
+                                     detail["restarts"]),
+                        "memory_bytes": (runtime["memory_bytes"]
+                                         if runtime else
+                                         detail["memory_bytes"]),
+                        "cpu_percent": (runtime.get("cpu_percent")
+                                        if runtime else None),
+                        "uptime_seconds": (runtime["uptime_seconds"]
+                                           if runtime else
+                                           detail["uptime_seconds"]),
+                        "runtime": ("container" if container_name
+                                    else "systemd"),
+                        "container": (runtime or {}).get("container"),
                         "protected": entry["unit"] in (
                             "serverportal.service",
                             "tailscaled.service"),
@@ -1465,18 +1673,49 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                                  "message": "設定済みサービスでは"
                                             "ありません"})
                 return
+            entry = entries[unit]
+            container_name = str(entry.get("container", ""))
             if is_logs:
-                raw = service_logs(unit, min(lines, 500))
+                if container_name:
+                    try:
+                        raw = app.docker.logs(
+                            container_name, tail=lines
+                        ).get("lines", [])
+                    except DockerError as exc:
+                        self._json(exc.status,
+                                   {"error": "docker",
+                                    "message": str(exc)})
+                        return
+                    source = "docker"
+                else:
+                    raw = service_logs(unit, min(lines, 500))
+                    source = "journal"
                 self._json(200, {
-                    "id": unit, "source": "journal",
+                    "id": unit, "source": source,
                     "lines": filter_lines(raw, search),
                     "total": len(raw)})
                 return
             detail = unit_detail(unit)
-            entry = entries[unit]
             expected = entry.get("expected", "running")
             category = ("stopped" if expected == "stopped"
                         else categorize(unit, entry.get("label", "")))
+            runtime = None
+            if container_name:
+                containers = app.container_map()
+                stats = app.container_stats_map()
+                runtime = container_runtime(
+                    containers.get(container_name),
+                    app.container_inspect(container_name),
+                    stats.get(container_name))
+                detail = {**detail,
+                          "active_state": runtime["active_state"],
+                          "sub_state": runtime["sub_state"],
+                          "main_pid": runtime["main_pid"],
+                          "restarts": runtime["restarts"],
+                          "memory_bytes": runtime["memory_bytes"],
+                          "uptime_seconds":
+                          runtime["uptime_seconds"],
+                          "started_at": runtime["started_at"]}
             self._json(200, {
                 "kind": "unit", "id": unit,
                 "label": entry.get("label") or unit,
@@ -1489,9 +1728,15 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                        else detail["active_state"] == "active"),
                 "protected": unit in ("serverportal.service",
                                       "tailscaled.service"),
+                "runtime": ("container" if container_name
+                            else "systemd"),
+                "container": (runtime or {}).get("container"),
+                "cpu_percent": (runtime.get("cpu_percent")
+                                if runtime else None),
                 "detail": detail,
                 "config_locations": config_locations(detail),
-                "guard_checks": related_guard_checks(checks, unit=unit),
+                "guard_checks": related_guard_checks(
+                    checks, unit=unit, container=container_name),
                 "allow_actions": bool(app.cfg.get("allow_actions")),
             })
 
@@ -1549,7 +1794,28 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 if is_pm2:
                     result = apply_pm2_settings(target, changes)
                 else:
-                    result = apply_unit_settings(target, changes)
+                    entry = next(
+                        (e for e in app.service_settings()
+                         if e["unit"] == target), {})
+                    container_name = str(entry.get("container", ""))
+                    if container_name:
+                        def restart_container(
+                                name: str = container_name) -> bool:
+                            try:
+                                app.docker.action(name, "restart")
+                                return True
+                            except DockerError:
+                                return False
+
+                        result = apply_unit_settings(
+                            target, changes,
+                            restart=restart_container,
+                            verify=lambda store, heartbeat,
+                            name=container_name:
+                            app.verify_container(
+                                name, store, heartbeat))
+                    else:
+                        result = apply_unit_settings(target, changes)
             except SettingsError as exc:
                 app.audit({"event": "bot_settings_denied",
                            "target": target, "client": client,
@@ -1686,8 +1952,29 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                     "message": "管理経路を失う操作のため"
                                "Portal からは実行できません"})
                 return
-            success, message = service_action(unit, action)
-            app.audit({"event": "action", "unit": unit, "action": action,
+            container_name = str(
+                entries[unit].get("container", ""))
+            if container_name:
+                try:
+                    result = app.docker.action(
+                        container_name, action)
+                    success = bool(result.get("ok"))
+                    message = str(result.get("message", ""))
+                except DockerError as exc:
+                    app.audit({"event": "action_denied",
+                               "unit": unit,
+                               "container": container_name,
+                               "action": action, "client": client,
+                               "reason": str(exc)[:200]})
+                    self._json(exc.status,
+                               {"error": "docker",
+                                "message": str(exc)})
+                    return
+            else:
+                success, message = service_action(unit, action)
+            app.audit({"event": "action", "unit": unit,
+                       "container": container_name or None,
+                       "action": action,
                        "client": client, "success": success})
             self._json(200 if success else 502,
                        {"ok": success, "message": message})
