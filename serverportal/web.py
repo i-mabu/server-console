@@ -678,6 +678,84 @@ nav.tabs button[aria-selected="true"]{background:linear-gradient(135deg,#6366f1,
 .toast{padding:.85rem 1rem;border-radius:14px;background:#17213d;color:#eef2ff;box-shadow:0 16px 38px rgba(10,16,40,.3);font-weight:650;overflow-wrap:anywhere}
 .toast.ng{background:#5c1d18}.toast.ok{background:#123f2b}
 @media (max-width:760px){.toast-region{bottom:92px;left:1rem;right:1rem;max-width:none}}
+/* 📌 密度とボタン境界（2026-12-27） */
+:root{--button-line:color-mix(in srgb,var(--accent) 48%,var(--line));
+--button-shadow:0 1px 2px rgba(15,23,42,.12),0 3px 8px rgba(15,23,42,.08)}
+button{border:1.5px solid var(--button-line);box-shadow:var(--button-shadow);
+transition:background .15s,border-color .15s,color .15s,box-shadow .15s,transform .08s}
+button:hover{border-color:var(--accent);box-shadow:0 2px 4px rgba(15,23,42,.14),0 6px 14px rgba(15,23,42,.12)}
+button:active:not(:disabled){transform:translateY(1px);
+box-shadow:inset 0 2px 5px rgba(15,23,42,.22)}
+button.sub{background:color-mix(in srgb,var(--surface-2) 72%,var(--surface));
+border-color:var(--button-line);color:var(--accent);font-weight:700}
+button.sub:hover{background:var(--accent-soft);border-color:var(--accent)}
+button.danger{border-color:color-mix(in srgb,var(--ng) 58%,var(--line))}
+button.danger:hover{border-color:var(--ng)}
+button:disabled{box-shadow:none;transform:none}
+header button.sub{background:rgba(255,255,255,.14);color:#fff;
+border-color:rgba(255,255,255,.48);
+box-shadow:0 1px 3px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.16)}
+header button.sub:hover{background:rgba(255,255,255,.24);
+border-color:rgba(255,255,255,.78)}
+nav.tabs button{border:1.5px solid transparent;box-shadow:none}
+nav.tabs button:hover{border-color:rgba(255,255,255,.28)}
+nav.tabs button[aria-selected="true"]{border-color:rgba(255,255,255,.42)}
+.badge,.runtime-badge,.status-pill{border:1px solid transparent;box-shadow:none;
+cursor:default}
+.badge.ok,.status-pill.ok{border-color:color-mix(in srgb,var(--ok) 24%,transparent)}
+.badge.warn,.status-pill.warn{border-color:color-mix(in srgb,var(--warn) 28%,transparent)}
+.badge.ng,.status-pill.ng{border-color:color-mix(in srgb,var(--ng) 28%,transparent)}
+#panel-dashboard{gap:.95rem}
+#panel-dashboard .card{padding:1rem 1.05rem}
+#panel-dashboard .section-head{margin-bottom:.65rem}
+.metric{min-height:128px;padding:.9rem 1rem}
+.metric .spark{height:24px;margin-top:.35rem}
+#chart{height:205px}
+.dash-overview{padding:1.1rem 1.15rem}
+.overview-hero{margin-bottom:.85rem}
+.overview-group{padding:.8rem .85rem}
+table{font-size:.86rem}
+thead th{padding:.42rem .55rem}
+tbody td{padding:.4rem .55rem}
+.compact-details{margin-top:.65rem}
+.compact-details>summary{display:inline-flex;align-items:center;gap:.35rem;
+cursor:pointer;color:var(--accent);font-weight:750;padding:.38rem .65rem;
+border:1.5px solid var(--button-line);border-radius:9px;background:var(--surface-2);
+box-shadow:var(--button-shadow);list-style:none}
+.compact-details>summary::-webkit-details-marker{display:none}
+.compact-details>summary::before{content:"＋";font-weight:850}
+.compact-details[open]>summary::before{content:"－"}
+.compact-details>summary:hover{background:var(--accent-soft);border-color:var(--accent)}
+.compact-details>.scroll,.compact-details>.service-grid{margin-top:.65rem}
+.service-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem}
+.service-item{display:grid;gap:.38rem;align-content:start;padding:.62rem .68rem;
+border:1px solid var(--line);border-radius:12px;background:var(--surface-2);
+min-width:0}
+.service-item.abnormal{border-color:var(--ng);background:var(--ng-soft);
+box-shadow:inset 4px 0 0 var(--ng)}
+.service-item.intentional{opacity:.78}
+.service-main{display:flex;align-items:flex-start;justify-content:space-between;
+gap:.5rem;min-width:0}
+.service-name{min-width:0;font-weight:750;line-height:1.3;overflow-wrap:anywhere}
+.service-label{display:block;color:var(--muted);font-size:.79rem;font-weight:600}
+.service-desc{color:var(--muted);font-size:.8rem;line-height:1.35;white-space:nowrap;
+overflow:hidden;text-overflow:ellipsis}
+.service-actions{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.08rem}
+.service-actions button{min-height:34px;padding:.28rem .58rem;font-size:.8rem}
+.service-meta{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
+.service-summary{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.65rem}
+.service-summary .badge{font-size:.8rem}
+.list-summary{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.6rem}
+@media (min-width:1280px){
+#panel-dashboard>.dash-services,#panel-dashboard>.dash-audit{grid-column:1/-1}
+}
+@media (max-width:1279px){.service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){
+.service-grid{grid-template-columns:1fr}
+.service-actions button{min-height:40px}
+#chart{height:175px}
+.metric{min-height:116px}
+}
 </style>
 </head>
 <body>
@@ -730,29 +808,29 @@ nav.tabs button[aria-selected="true"]{background:linear-gradient(135deg,#6366f1,
 <canvas id="chart" width="1000" height="360" role="img" aria-label="CPU・メモリ・ディスク使用率の履歴グラフ"></canvas>
 <p class="history-stats" id="history-stats"></p>
 </section>
-<section class="card">
+<section class="card dash-services">
 <div class="section-head"><h2>サービス</h2><span class="section-note">設定済みユニットと failed units</span></div>
 <div id="services"><p class="loading">読み込み中…</p></div>
 <div id="failed"></div>
 <pre id="logs" hidden></pre>
 </section>
-<section class="card">
+<section class="card dash-guard">
 <div class="section-head"><h2>ServerGuard</h2><span class="section-note">自己監視チェックの判定</span></div>
 <div id="guard"><p class="loading">読み込み中…</p></div>
 </section>
-<section class="card">
+<section class="card dash-peers">
 <div class="section-head"><h2>ピア Portal</h2><span class="section-note">他ホストの状態</span></div>
 <div id="peers"><p class="loading">読み込み中…</p></div>
 </section>
-<section class="card">
+<section class="card dash-processes">
 <div class="section-head"><h2>プロセス上位（メモリ順）</h2><span class="section-note">RSS の大きい順</span></div>
 <div class="scroll" id="processes"></div>
 </section>
-<section class="card">
+<section class="card dash-ports">
 <div class="section-head"><h2>待ち受けポート</h2><span class="section-note">TCP / UDP・到達範囲つき</span></div>
 <div id="ports"></div>
 </section>
-<section class="card">
+<section class="card dash-audit">
 <div class="section-head"><h2>監査ログ</h2><span class="section-note">直近の操作・認証イベント（新しい順）</span></div>
 <div id="audit"><p class="loading">読み込み中…</p></div>
 </section>
@@ -1516,9 +1594,8 @@ function renderServices(data) {
   allowActions = Boolean(data.allow_actions);
   const box = document.getElementById("services");
   const services = data.services || [];
-  const tableHtml = function (list) {
-    let html = '<div class="scroll"><table><thead><tr><th scope=col>サービス</th>' +
-      '<th scope=col>状態</th><th scope=col>説明</th><th scope=col>操作</th></tr></thead><tbody>';
+  const serviceGridHtml = function (list) {
+    let html = '<div class="service-grid">';
     list.forEach(function (s) {
       const intentional = s.expected === "stopped";
       const notOk = s.ok === false;
@@ -1529,19 +1606,31 @@ function renderServices(data) {
       const stateLabel = intentional && !notOk
         ? "意図的停止"
         : s.active_state + " " + (s.sub_state || "");
-      html += "<tr><td>" + esc(s.unit) +
-        (s.label ? '<div class="muted">' + esc(s.label) + "</div>" : "") +
-        (s.runtime === "container"
-          ? ' <span class="runtime-badge container">Docker' +
+      html += '<article class="service-item' +
+        (notOk ? " abnormal" : "") +
+        (intentional ? " intentional" : "") + '">' +
+        '<div class="service-main"><div class="service-name">' +
+        esc(s.unit) +
+        (s.label ? '<span class="service-label">' + esc(s.label) +
+          "</span>" : "") +
+        '</div><span class="badge ' + cls + '">' +
+        esc(stateLabel) + "</span></div>";
+      if (s.description || s.runtime === "container" || notOk) {
+        html += '<div class="service-meta">';
+        if (notOk) html += '<span class="badge ng">要確認</span>';
+        if (s.runtime === "container") {
+          html += '<span class="runtime-badge container">Docker' +
             (s.container && s.container.name
-              ? " " + esc(s.container.name) : "") + "</span>"
-          : "") +
-        '</td><td><span class="badge ' + cls + '">' +
-        esc(stateLabel) + "</span>" +
-        (notOk ? ' <span class="badge ng">要確認</span>' : "") +
-        '</td><td class="desc" title="' + esc(s.description) +
-        '">' + esc(s.description) + "</td><td>";
-      html += '<button class="sub" data-log="' + esc(s.unit) +
+              ? " " + esc(s.container.name) : "") + "</span>";
+        }
+        html += "</div>";
+      }
+      if (s.description) {
+        html += '<div class="service-desc" title="' +
+          esc(s.description) + '">' + esc(s.description) + "</div>";
+      }
+      html += '<div class="service-actions">' +
+        '<button class="sub" data-log="' + esc(s.unit) +
         '" type="button">ログ</button>';
       if (allowActions) {
         const active = s.active_state === "active";
@@ -1556,9 +1645,9 @@ function renderServices(data) {
             action + "</button>";
         });
       }
-      html += "</td></tr>";
+      html += "</div></article>";
     });
-    return html + "</tbody></table></div>";
+    return html + "</div>";
   };
   if (!services.length) {
     box.innerHTML = '<p class="empty">設定済みサービスはありません。' +
@@ -1570,11 +1659,21 @@ function renderServices(data) {
     const stopped = services.filter(function (s) {
       return s.expected === "stopped";
     });
-    let html = normal.length ? tableHtml(normal) :
+    const abnormalCount = normal.filter(function (s) {
+      return s.ok === false;
+    }).length;
+    let html = '<div class="service-summary">' +
+      '<span class="badge plain">対象 ' + services.length + " 件</span>" +
+      '<span class="badge ' + (abnormalCount ? "ng" : "ok") +
+      '">異常 ' + abnormalCount + " 件</span>" +
+      '<span class="badge plain">意図的停止 ' + stopped.length +
+      " 件</span></div>";
+    html += normal.length ? serviceGridHtml(normal) :
       '<p class="empty">稼働予定のサービスはありません。</p>';
     if (stopped.length) {
-      html += "<h3>意図的停止（" + stopped.length + " 件）</h3>" +
-        tableHtml(stopped);
+      html += '<details class="compact-details"><summary>意図的停止 ' +
+        stopped.length + " 件を表示</summary>" +
+        serviceGridHtml(stopped) + "</details>";
     }
     box.innerHTML = html;
   }
@@ -1656,19 +1755,18 @@ function renderGuard(guard) {
   };
   if (ngNames.length) html += guardTable(ngNames);
   if (okNames.length) {
-    html += "<details><summary>ok のチェック " + okNames.length +
+    html += '<details class="compact-details"><summary>ok のチェック ' + okNames.length +
       " 件を表示</summary>" + guardTable(okNames) + "</details>";
   }
   if (!names.length) {
     html += '<p class="empty">チェックはありません。</p>';
   }
   const events = (guard.events || []).slice(-20).reverse();
-  html += "<h3>Guardイベント履歴（新しい順）</h3>";
-  if (events.length) {
-    html += '<div class="scroll"><table><thead><tr><th scope=col>時刻</th>' +
+  const eventTable = function (list) {
+    let table = '<div class="scroll"><table><thead><tr><th scope=col>時刻</th>' +
       '<th scope=col>種別</th><th scope=col>内容</th></tr></thead><tbody>';
-    events.forEach(function (e) {
-      html += "<tr><td class=nowrap>" +
+    list.forEach(function (e) {
+      table += "<tr><td class=nowrap>" +
         esc(eventTimeText(e.time || e.ts || e.at)) +
         '</td><td class="audit-kind">' +
         esc(e.event || e.type || e.kind || "—") +
@@ -1676,7 +1774,16 @@ function renderGuard(guard) {
         esc([e.check, e.detail || e.message]
           .filter(Boolean).join(" — ")) + "</td></tr>";
     });
-    html += "</tbody></table></div>";
+    return table + "</tbody></table></div>";
+  };
+  html += "<h3>Guardイベント履歴（新しい順）</h3>";
+  if (events.length) {
+    html += eventTable(events.slice(0, 5));
+    if (events.length > 5) {
+      html += '<details class="compact-details"><summary>残り ' +
+        (events.length - 5) + " 件を表示</summary>" +
+        eventTable(events.slice(5)) + "</details>";
+    }
   } else {
     html += '<p class="empty">Guardイベントはまだありません。</p>';
   }
@@ -1690,9 +1797,10 @@ function renderAudit(data) {
     box.innerHTML = '<p class="empty">監査ログはまだありません。</p>';
     return;
   }
-  let html = '<div class="scroll"><table><thead><tr><th scope=col>時刻</th>' +
-    '<th scope=col>種別</th><th scope=col>内容</th></tr></thead><tbody>';
-  entries.forEach(function (entry) {
+  const auditTable = function (list) {
+    let html = '<div class="scroll"><table><thead><tr><th scope=col>時刻</th>' +
+      '<th scope=col>種別</th><th scope=col>内容</th></tr></thead><tbody>';
+    list.forEach(function (entry) {
     const e = entry && typeof entry === "object" ? entry : {};
     const kind = e.event || e.type || e.action || e.kind || "—";
     const detail = e.detail || e.message || e.description || "";
@@ -1716,8 +1824,16 @@ function renderAudit(data) {
       '</td><td class="audit-kind">' + esc(kind) + "</td><td>" +
       esc([detail, extras, fallback].filter(Boolean).join(" — ") ||
         "—") + "</td></tr>";
-  });
-  box.innerHTML = html + "</tbody></table></div>";
+    });
+    return html + "</tbody></table></div>";
+  };
+  let html = auditTable(entries.slice(0, 10));
+  if (entries.length > 10) {
+    html += '<details class="compact-details"><summary>残り ' +
+      (entries.length - 10) + " 件を表示</summary>" +
+      auditTable(entries.slice(10)) + "</details>";
+  }
+  box.innerHTML = html;
 }
 // 📌 更新確認（新しい版はバッジ＋リンク、未設定・失敗は控えめ）
 function renderUpdateCheck(data) {
@@ -1798,17 +1914,27 @@ function renderPeers(peers) {
   box.innerHTML = html + "</tbody></table></div>";
 }
 function renderProcesses(processes) {
-  let html = "<table><thead><tr><th scope=col class=num>PID</th><th scope=col>名前</th><th scope=col class=num>メモリ</th>" +
-    "<th scope=col>ユニット</th><th scope=col>コマンド</th></tr></thead><tbody>";
-  (processes || []).forEach(function (p) {
-    html += '<tr><td class="num">' + esc(p.pid) +
-      '</td><td class="nowrap">' + esc(p.name) +
-      '</td><td class="num">' + bytes(p.rss_bytes) +
-      '</td><td class="mono">' + esc(p.unit || "—") +
-      '</td><td class="cmd" title="' + esc(p.command) + '">' +
-      esc(p.command) + "</td></tr>";
-  });
-  document.getElementById("processes").innerHTML = html + "</tbody></table>";
+  const list = processes || [];
+  const processTable = function (items) {
+    let html = "<table><thead><tr><th scope=col class=num>PID</th><th scope=col>名前</th><th scope=col class=num>メモリ</th>" +
+      "<th scope=col>ユニット</th><th scope=col>コマンド</th></tr></thead><tbody>";
+    items.forEach(function (p) {
+      html += '<tr><td class="num">' + esc(p.pid) +
+        '</td><td class="nowrap">' + esc(p.name) +
+        '</td><td class="num">' + bytes(p.rss_bytes) +
+        '</td><td class="mono">' + esc(p.unit || "—") +
+        '</td><td class="cmd" title="' + esc(p.command) + '">' +
+        esc(p.command) + "</td></tr>";
+    });
+    return html + "</tbody></table>";
+  };
+  let html = processTable(list.slice(0, 8));
+  if (list.length > 8) {
+    html += '<details class="compact-details"><summary>残り ' +
+      (list.length - 8) + " 件を表示</summary>" +
+      processTable(list.slice(8)) + "</details>";
+  }
+  document.getElementById("processes").innerHTML = html;
 }
 // 📌 待ち受けポート（範囲つきテーブル・公開は警告色）
 function portScopeBadge(scope) {
@@ -1832,20 +1958,40 @@ function renderPorts(ports) {
       (order[b.scope] == null ? 9 : order[b.scope]);
     return scopeDiff || Number(a.port || 0) - Number(b.port || 0);
   });
-  let html = '<div class="scroll"><table><thead><tr>' +
-    '<th scope=col>ポート</th><th scope=col>範囲</th>' +
-    '<th scope=col>アドレス</th><th scope=col>プロセス</th>' +
-    '<th scope=col>ユニット</th></tr></thead><tbody>';
+  const counts = {};
   sorted.forEach(function (p) {
-    html += '<tr><td class="mono nowrap">' + esc(p.protocol) + "/" +
-      esc(p.port) + "</td><td>" + portScopeBadge(p.scope) +
-      '</td><td class="mono">' + esc(maskAddress(p.address || "—")) +
-      '</td><td class="nowrap">' + esc(p.process || "—") +
-      (p.pid ? ' <span class="muted">(PID ' + esc(p.pid) +
-        ")</span>" : "") +
-      '</td><td class="mono">' + esc(p.unit || "—") + "</td></tr>";
+    counts[p.scope] = (counts[p.scope] || 0) + 1;
   });
-  box.innerHTML = html + "</tbody></table></div>";
+  let html = '<div class="list-summary">' +
+    ["public", "private", "tailnet", "localhost"].filter(function (scope) {
+      return counts[scope];
+    }).map(function (scope) {
+      return portScopeBadge(scope) + '<span class="badge plain">' +
+        counts[scope] + " 件</span>";
+    }).join("") + "</div>";
+  const portTable = function (list) {
+    let table = '<div class="scroll"><table><thead><tr>' +
+      '<th scope=col>ポート</th><th scope=col>範囲</th>' +
+      '<th scope=col>アドレス</th><th scope=col>プロセス</th>' +
+      '<th scope=col>ユニット</th></tr></thead><tbody>';
+    list.forEach(function (p) {
+      table += '<tr><td class="mono nowrap">' + esc(p.protocol) + "/" +
+        esc(p.port) + "</td><td>" + portScopeBadge(p.scope) +
+        '</td><td class="mono">' + esc(maskAddress(p.address || "—")) +
+        '</td><td class="nowrap">' + esc(p.process || "—") +
+        (p.pid ? ' <span class="muted">(PID ' + esc(p.pid) +
+          ")</span>" : "") +
+        '</td><td class="mono">' + esc(p.unit || "—") + "</td></tr>";
+    });
+    return table + "</tbody></table></div>";
+  };
+  html += portTable(sorted.slice(0, 12));
+  if (sorted.length > 12) {
+    html += '<details class="compact-details"><summary>残り ' +
+      (sorted.length - 12) + " 件を表示</summary>" +
+      portTable(sorted.slice(12)) + "</details>";
+  }
+  box.innerHTML = html;
 }
 function renderBanner(summary, services, power, failures) {
   const banner = document.getElementById("banner");
