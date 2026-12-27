@@ -5,7 +5,9 @@ import time
 import unittest
 from pathlib import Path
 
-from serverportal.boticons import BotIconCache, avatar_url, read_bot_token
+from serverportal.boticons import (BotIconCache, avatar_url,
+                                     builtin_icon_kind,
+                                     builtin_icon_svg, read_bot_token)
 from serverportal.web import INDEX_HTML
 
 
@@ -66,7 +68,7 @@ class CacheTest(unittest.TestCase):
                     "avatar": "abcdef0123456789abcdef0123456789"})
             cache.refresh_async([("bot.service", [str(env)])])
             for _ in range(100):
-                if cache.icon_for("bot.service"):
+                if cache.icon_for("bot.service").get("username"):
                     break
                 time.sleep(0.05)
             icon = cache.icon_for("bot.service")
@@ -109,14 +111,20 @@ class CacheTest(unittest.TestCase):
             icon = cache.icon_for("bot.service")
             self.assertEqual(icon["username"], "旧Bot")
 
-    def test_no_token_no_icon(self):
+    def test_no_token_falls_back_to_builtin_icon(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache = BotIconCache(str(Path(tmp) / "c.json"),
                                  fetcher=lambda token: {},
                                  image_fetcher=lambda url: b"X")
             cache.refresh_async([("atlas.service", [])])
             time.sleep(0.3)
-            self.assertIsNone(cache.icon_for("atlas.service"))
+            icon = cache.icon_for("atlas.service")
+            self.assertTrue(icon["builtin"])
+            self.assertEqual(icon["url"],
+                             "/api/v1/bots/atlas.service/icon")
+            data, content_type = cache.icon_image("atlas.service")
+            self.assertEqual(content_type, "image/svg+xml")
+            self.assertIn(b"<svg", data)
 
 
 class WebTest(unittest.TestCase):
@@ -127,6 +135,41 @@ class WebTest(unittest.TestCase):
         self.assertIn(".bot-avatar img", INDEX_HTML)
         self.assertIn("botAvatar(b)", INDEX_HTML)
         self.assertIn("botAvatar(data)", INDEX_HTML)
+
+
+
+
+# 🧪 組み込みアイコン（Discord Bot 以外の項目）のテスト
+class BuiltinIconTest(unittest.TestCase):
+    def test_known_units_have_own_icons(self):
+        units = {
+            "serverportal.service": "serverportal",
+            "serverguard.timer": "serverguard",
+            "tailscaled.service": "tailscale",
+            "docker.service": "docker",
+            "fail2ban.service": "fail2ban",
+            "atlas-shadow.service": "atlas",
+            "nightcalm-whisper.service": "whisper",
+            "voicevox-engine.service": "voicevox",
+            "llama-server.service": "llama",
+            "trasyi.service": "trasyi",
+        }
+        svgs = set()
+        for unit, kind in units.items():
+            self.assertEqual(builtin_icon_kind(unit), kind)
+            svg = builtin_icon_svg(unit)
+            self.assertTrue(svg.startswith(b"<svg"))
+            self.assertNotIn(b"<script", svg)
+            self.assertNotIn(b"http://", svg.replace(
+                b"http://www.w3.org/2000/svg", b""))
+            svgs.add(svg)
+        # 💡 項目ごとに図柄が違う
+        self.assertEqual(len(svgs), len(units))
+
+    def test_unknown_unit_gets_generic_icon(self):
+        self.assertEqual(builtin_icon_kind("mystery.service"),
+                         "generic")
+        self.assertIn(b"<svg", builtin_icon_svg("mystery.service"))
 
 
 if __name__ == "__main__":

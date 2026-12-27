@@ -31,7 +31,7 @@ from .config import ConfigError, is_loopback, normalize_service_entries
 from .botsettings import (SettingsError, apply_pm2_settings,
                         apply_unit_settings, get_pm2_settings,
                         get_settings)
-from .boticons import BotIconCache
+from .boticons import BotIconCache, builtin_icon_svg
 from .bots import (CATEGORY_LABELS, categorize, config_locations,
                    filter_lines, pm2_action, pm2_log_tail,
                    pm2_processes, related_guard_checks, unit_detail)
@@ -1606,6 +1606,11 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                         "memory_bytes": proc["memory_bytes"],
                         "uptime_seconds": proc["uptime_seconds"],
                         "protected": False,
+                        "icon": {
+                            "url": "/api/v1/bots/pm2/"
+                                   + quote(proc["name"], safe="")
+                                   + "/icon",
+                            "username": "", "builtin": True},
                     })
                 # 💡 アイコンは期限切れ分だけ裏で更新する
                 app.bot_icons.refresh_async(icon_targets)
@@ -1624,8 +1629,12 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             search = query.get("q", [""])[0][:100]
             if rest.endswith("/icon"):
                 unit = unquote(rest[:-len("/icon")])
-                image = (app.bot_icons.icon_image(unit)
-                         if unit in entries else None)
+                if unit.startswith("pm2/"):
+                    image = (builtin_icon_svg(unit[len("pm2/"):]),
+                             "image/svg+xml")
+                else:
+                    image = (app.bot_icons.icon_image(unit)
+                             if unit in entries else None)
                 if image is None:
                     self._json(404, {"error": "not_found",
                                      "message": "アイコンが"
@@ -1670,6 +1679,9 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                     return
                 self._json(200, {
                     "kind": "pm2", "id": name, "label": name,
+                    "icon": {"url": "/api/v1/bots/pm2/"
+                                    + quote(name, safe="") + "/icon",
+                             "username": "", "builtin": True},
                     "category": "pm2",
                     "category_label": CATEGORY_LABELS["pm2"],
                     "detail": proc,
