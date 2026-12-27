@@ -859,7 +859,7 @@ nav.tabs button{min-width:60px}}
 <div class="section-head"><h2>サービス</h2><span class="section-note">設定済みユニットと failed units</span></div>
 <div id="services"><p class="loading">読み込み中…</p></div>
 <div id="failed"></div>
-<pre id="logs" hidden></pre>
+<pre id="logs" class="log-view" hidden></pre>
 </section>
 </div>
 <div class="panel" id="panel-guard" hidden>
@@ -1071,6 +1071,61 @@ function esc(value) {
   return String(value == null ? "" : value)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+// 🎨 ログのANSIカラーを安全に色付けし、その他の制御コードは除去する
+const ANSI_FG = {30: "#8b98a9", 31: "#ff7b72", 32: "#3fb950",
+  33: "#d29922", 34: "#58a6ff", 35: "#bc8cff", 36: "#39c5cf",
+  37: "#dbe7f3", 90: "#6e7b8b", 91: "#ffa198", 92: "#56d364",
+  93: "#e3b341", 94: "#79b8ff", 95: "#d2a8ff", 96: "#56d4dd",
+  97: "#f0f6fc"};
+const ANSI_BG = {40: "#484f58", 41: "#8e2f28", 42: "#1f6f43",
+  43: "#7a5b12", 44: "#1f4f8e", 45: "#5b3a8e", 46: "#14707a",
+  47: "#8b98a9", 100: "#6e7b8b", 101: "#b5443c", 102: "#2ea043",
+  103: "#bf8700", 104: "#2f81f7", 105: "#8957e5", 106: "#1b9aaa",
+  107: "#dbe7f3"};
+const ANSI_RE = /\\u001b(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^\\u0007\\u001b]*(?:\\u0007|\\u001b\\\\)|[@-Z\\\\-_])/g;
+function stripAnsi(text) {
+  return String(text == null ? "" : text).replace(ANSI_RE, "");
+}
+function ansiHtml(text) {
+  const src = String(text == null ? "" : text);
+  let html = "", pos = 0, bold = false, dim = false;
+  let fg = null, bg = null, match;
+  const re = new RegExp(ANSI_RE.source, "g");
+  function emit(chunk) {
+    if (!chunk) return;
+    const styles = [];
+    if (fg) styles.push("color:" + fg);
+    if (bg) styles.push("background:" + bg);
+    if (bold) styles.push("font-weight:700");
+    if (dim) styles.push("opacity:.65");
+    html += styles.length
+      ? '<span style="' + styles.join(";") + '">' + esc(chunk) + "</span>"
+      : esc(chunk);
+  }
+  while ((match = re.exec(src)) !== null) {
+    emit(src.slice(pos, match.index));
+    pos = match.index + match[0].length;
+    const sgr = /^\\u001b\\[([0-9;]*)m$/.exec(match[0]);
+    if (!sgr) continue;
+    const codes = sgr[1] === "" ? [0]
+      : sgr[1].split(";").map(function (n) { return Number(n) || 0; });
+    for (let i = 0; i < codes.length; i += 1) {
+      const code = codes[i];
+      if (code === 0) { bold = false; dim = false; fg = null; bg = null; }
+      else if (code === 1) bold = true;
+      else if (code === 2) dim = true;
+      else if (code === 22) { bold = false; dim = false; }
+      else if (code === 39) fg = null;
+      else if (code === 49) bg = null;
+      else if (ANSI_FG[code]) fg = ANSI_FG[code];
+      else if (ANSI_BG[code]) bg = ANSI_BG[code];
+      else if ((code === 38 || code === 48) && codes[i + 1] === 5) i += 2;
+      else if ((code === 38 || code === 48) && codes[i + 1] === 2) i += 4;
+    }
+  }
+  emit(src.slice(pos));
+  return html;
 }
 function pct(value) {
   return value == null ? "—" : Number(value).toFixed(1) + "%";
@@ -1762,7 +1817,7 @@ async function showLogs(unit) {
   try {
     const data = await api("/api/v1/services/" +
       encodeURIComponent(unit) + "/logs?lines=100");
-    pre.textContent = data.lines.join("\\n") || "（ログなし）";
+    pre.innerHTML = ansiHtml(data.lines.join("\\n")) || "（ログなし）";
   } catch (e) { pre.textContent = "ログを取得できませんでした。"; }
 }
 async function doAction(unit, action) {
@@ -2707,7 +2762,7 @@ async function loadBotLogs() {
   if (sourceEl) url += "&source=" + encodeURIComponent(sourceEl.value);
   try {
     const data = await api(url);
-    pre.textContent = (data.lines || []).join("\\n") ||
+    pre.innerHTML = ansiHtml((data.lines || []).join("\\n")) ||
       "（該当するログがありません）";
     requestAnimationFrame(function () {
       pre.scrollTop = pre.scrollHeight;
@@ -4770,11 +4825,12 @@ function showDockerDetail(title, text) {
     '<div class="row"><button type="button" class="sub" ' +
     'id="docker-detail-copy">コピー</button>' +
     '<button type="button" class="sub" id="docker-detail-close">' +
-    "閉じる</button></div><pre></pre>";
-  box.querySelector("pre").textContent = text;
+    '閉じる</button></div><pre class="log-view"></pre>';
+  box.querySelector("pre").innerHTML = ansiHtml(text);
   document.getElementById("docker-detail-copy")
     .addEventListener("click", async function () {
-      try { await navigator.clipboard.writeText(text); } catch (e) {}
+      try { await navigator.clipboard.writeText(stripAnsi(text)); }
+      catch (e) {}
     });
   document.getElementById("docker-detail-close")
     .addEventListener("click", function () { box.innerHTML = ""; });
