@@ -202,9 +202,9 @@ class SystemdByTypeTest(unittest.TestCase):
     def test_parse_by_type(self):
         result = parse_systemd_units_by_type(self.TEXT)
         self.assertEqual(result["by_type"]["service"],
-                         {"total": 3, "running": 1, "failed": 1})
+                         {"total": 3, "active": 2, "running": 1, "failed": 1})
         self.assertEqual(result["by_type"]["timer"],
-                         {"total": 2, "running": 0, "failed": 1})
+                         {"total": 2, "active": 1, "running": 0, "failed": 1})
         self.assertEqual(result["by_type"]["socket"]["total"], 1)
         self.assertEqual(result["by_type"]["mount"]["total"], 1)
         self.assertEqual(result["by_type"]["scope"]["running"], 1)
