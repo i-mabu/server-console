@@ -44,13 +44,25 @@ class BotsModuleTest(unittest.TestCase):
                              ["TOKEN", "CHANNEL_ID"])
 
     def test_related_guard_checks(self):
-        checks = {"unit-nightcalm-sabalang-seito": {"status": "ok"},
+        checks = {"unit-nightcalm-kagenui": {"status": "ok"},
+                  "unit-voicevox-engine": {"status": "ok"},
+                  "listen-voicevox": {"status": "ok"},
+                  "unit-lolbot": {"status": "ok"},
+                  "listen-lolbot": {"status": "ok"},
                   "proc-logbot": {"status": "ok"},
                   "log-logbot-out": {"status": "warn", "detail": "x"},
                   "atlas-http": {"status": "ok"}}
+        # 💡 Guard 側の短縮名 unit-nightcalm-<名前> にも一致する
         names = [c["name"] for c in bots.related_guard_checks(
-            checks, unit="nightcalm-sabalang@seito.service")]
-        self.assertEqual(names, ["unit-nightcalm-sabalang-seito"])
+            checks, unit="nightcalm-sabalang@kagenui.service")]
+        self.assertEqual(names, ["unit-nightcalm-kagenui"])
+        names = [c["name"] for c in bots.related_guard_checks(
+            checks, unit="voicevox-engine.service")]
+        self.assertEqual(names, ["listen-voicevox",
+                                 "unit-voicevox-engine"])
+        names = [c["name"] for c in bots.related_guard_checks(
+            checks, unit="lolbot.service")]
+        self.assertEqual(names, ["listen-lolbot", "unit-lolbot"])
         names = [c["name"] for c in bots.related_guard_checks(
             checks, pm2_name="logbot")]
         self.assertEqual(names, ["log-logbot-out", "proc-logbot"])
@@ -116,8 +128,13 @@ class BotSettingsTest(unittest.TestCase):
             path = Path(tmp) / "bot.env"
             path.write_text("# comment\nDISCORD_TOKEN=secret\n"
                             "XP_ENABLED=off\n")
+            os.chmod(path, 0o640)
+            inode = path.stat().st_ino
             botsettings.write_env(str(path), {"XP_ENABLED": "on",
                                               "NEW_FLAG": "on"})
+            # 💡 上書き方式で所有者・権限・inode を保つ
+            self.assertEqual(path.stat().st_ino, inode)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
             text = path.read_text()
             self.assertIn("DISCORD_TOKEN=secret", text)
             self.assertIn("XP_ENABLED=on", text)
@@ -133,7 +150,11 @@ class BotSettingsTest(unittest.TestCase):
                      "mabusaba-bot.service", "strelitzia-bot.service",
                      "ryuseigun-bot.service", "shumi-bot.service",
                      "sabanpu.service", "atlas-shadow.service",
-                     "nightcalm-whisper.service"):
+                     "nightcalm-whisper.service",
+                     "invite-tracker-bot.service", "logbot.service",
+                     "suzushiro.service", "lolbot.service",
+                     "voicevox-engine.service",
+                     "llama-server.service"):
             self.assertIsNotNone(botsettings.profile_for(unit), unit)
         for name in ("lolbot", "invite-tracker-bot", "suzushiro",
                      "logbot", "voicevox"):

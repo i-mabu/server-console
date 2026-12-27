@@ -162,6 +162,23 @@ def profile_for(unit: str) -> dict[str, Any] | None:
         return {"kind": "readonly_note", "fields": [],
                 "note": "whisper はユニット引数（モデル・ポート）で"
                         "設定されており、操作は再起動までです。"}
+    # 💡 pm2 卒業後の systemd 版も同じ env 項目を対象にする
+    unit_env_profiles = {
+        "invite-tracker-bot.service": "invite-tracker-bot",
+        "suzushiro.service": "suzushiro",
+        "logbot.service": "logbot",
+        "lolbot.service": "lolbot",
+        "voicevox-engine.service": "voicevox",
+    }
+    if unit in unit_env_profiles:
+        profile = pm2_profile_for(unit_env_profiles[unit])
+        if profile is not None:
+            return {"kind": "unit_env", "fields": profile["fields"],
+                    "note": profile.get("note", "")}
+    if unit == "llama-server.service":
+        return {"kind": "readonly_note", "fields": [],
+                "note": "llama.cpp はユニット引数（モデル・ポート）で"
+                        "設定されており、操作は再起動までです。"}
     return None
 
 
@@ -237,10 +254,12 @@ def write_env(path: str, changes: dict[str, str]) -> None:
             out.append(line)
     for key, value in remaining.items():
         out.append(f"{key}={value}")
-    tmp = Path(path + ".tmp-portal")
-    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    # 💡 置き換えではなく上書きする。所有者・権限を保ち、
+    # 非 root 実行でも Bot 側が読めなくならないようにする
+    with open(path, "r+", encoding="utf-8") as fh:
+        fh.seek(0)
+        fh.write("\n".join(out) + "\n")
+        fh.truncate()
 
 
 # 📌 SabaLang ストアの読み書き
@@ -494,6 +513,14 @@ def get_settings(unit: str) -> dict[str, Any] | None:
     if profile["kind"] == "sabanpu":
         return _sabanpu_settings()
     ctx = resolve_unit(unit)
+    # 💡 読めない設定を空欄と誤認させないよう警告を付ける
+    warnings = []
+    for label, path in (("ストア", ctx["store_path"]),
+                        ("共有ストア", ctx["shared_path"]),
+                        ("env", ctx["env_path"])):
+        if path and not os.access(path, os.R_OK):
+            warnings.append(f"{label}（{path}）を読み取れません。"
+                            "実行ユーザーの権限を確認してください。")
     fields = []
     for field in profile["fields"]:
         item = dict(field)
@@ -516,8 +543,11 @@ def get_settings(unit: str) -> dict[str, Any] | None:
         else:
             item["value"] = value
         fields.append(item)
+    note = profile.get("note", "")
+    if warnings:
+        note = (note + " " if note else "") + " ".join(warnings)
     return {"kind": profile["kind"], "fields": fields,
-            "note": profile.get("note", ""),
+            "note": note,
             "store_path": ctx["store_path"],
             "env_path": ctx["env_path"],
             "guild_id": ctx["guild_id"],
@@ -615,10 +645,23 @@ def _sabanpu_settings() -> dict[str, Any]:
                 value = bool(value)
             item["value"] = value
             fields.append(item)
+    note = "検知状態（bump_state）は表示のみです。"
+    if not os.access(_SABANPU_DB, os.R_OK):
+        note += (f" DB（{_SABANPU_DB}）を読み取れません。"
+                 "実行ユーザーの権限を確認してください。")
     return {"kind": "sabanpu", "fields": fields,
             "bump_state": bump_state,
-            "note": "検知状態（bump_state）は表示のみです。",
+            "note": note,
             "restart_required": True}
+
+
+def _restore_safely(backup: str, path: str) -> str:
+    """ロールバック失敗で例外を出さず、理由を返す。"""
+    try:
+        restore_file(backup, path)
+    except (OSError, sqlite3.Error) as exc:
+        return f"{path}: {exc}"
+    return ""
 
 
 # 📌 保存→再起動→反映確認（失敗時はロールバック）
@@ -633,16 +676,25 @@ def _verify_unit(unit: str, store_path: str,
         time.sleep(1)
     errors = []
     sync_ok = False
-    code, out = _run(["journalctl", f"--unit={unit}", "-n", "80",
-                      "--no-pager", "--output=short-iso",
-                      "--since", "-2 min"], timeout=15)
-    for line in out.splitlines():
-        if re.search(r"\b(ERROR|Traceback|CRITICAL)\b", line):
-            errors.append(line[-200:])
-        # 💡 コマンド同期・起動完了ログも反映確認の根拠にする
-        # （heartbeat は間隔が長く、短時間では増えないことがある）
-        if "コマンドを同期しました" in line or "が起動しました" in line:
-            sync_ok = True
+    # 💡 起動直後は同期ログがまだ出ていないため、少し待って読む
+    journal_deadline = time.time() + 25
+    while True:
+        code, out = _run(["journalctl", f"--unit={unit}", "-n", "80",
+                          "--no-pager", "--output=short-iso",
+                          "--since", "-2 min"], timeout=15)
+        errors = []
+        sync_ok = False
+        for line in out.splitlines():
+            if re.search(r"\b(ERROR|Traceback|CRITICAL)\b", line):
+                errors.append(line[-200:])
+            # 💡 コマンド同期・起動完了ログも反映確認の根拠にする
+            # （heartbeat は間隔が長く、短時間では増えないことがある）
+            if "コマンドを同期しました" in line \
+                    or "が起動しました" in line:
+                sync_ok = True
+        if sync_ok or errors or time.time() >= journal_deadline:
+            break
+        time.sleep(2)
     heartbeat_after = None
     if store_path and heartbeat_before is not None and not sync_ok:
         wait_until = time.time() + 25
@@ -704,13 +756,17 @@ def apply_unit_settings(unit: str,
     code, _out = _run(["systemctl", "restart", "--", unit], timeout=60)
     verify = _verify_unit(unit, ctx["store_path"], heartbeat_before)
     rolled_back = False
+    rollback_errors = []
     if code != 0 or not verify["ok"]:
         for path, backup in backups.items():
-            restore_file(backup, path)
+            error = _restore_safely(backup, path)
+            if error:
+                rollback_errors.append(error)
         _run(["systemctl", "restart", "--", unit], timeout=60)
         verify = _verify_unit(unit, ctx["store_path"], None)
         rolled_back = True
     return {"ok": not rolled_back, "rolled_back": rolled_back,
+            "rollback_errors": rollback_errors,
             "backups": list(backups.values()), "verify": verify,
             "changed": sorted(validated)}
 
@@ -744,12 +800,16 @@ def _apply_sabanpu(unit: str,
     code, _out = _run(["systemctl", "restart", "--", unit], timeout=60)
     verify = _verify_unit(unit, "", None)
     rolled_back = False
+    rollback_errors = []
     if code != 0 or not verify["ok"]:
-        restore_file(backup, _SABANPU_DB)
+        error = _restore_safely(backup, _SABANPU_DB)
+        if error:
+            rollback_errors.append(error)
         _run(["systemctl", "restart", "--", unit], timeout=60)
         verify = _verify_unit(unit, "", None)
         rolled_back = True
     return {"ok": not rolled_back, "rolled_back": rolled_back,
+            "rollback_errors": rollback_errors,
             "backups": [backup], "verify": verify,
             "changed": sorted(changes)}
 

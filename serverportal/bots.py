@@ -75,6 +75,9 @@ def categorize(unit: str, label: str = "") -> str:
         return "public"
     if name == "sabanpu.service":
         return "sabanpu"
+    if name in ("invite-tracker-bot.service", "logbot.service",
+                "suzushiro.service", "lolbot.service"):
+        return "standalone"
     if name.startswith("atlas"):
         return "atlas"
     if "whisper" in name or "voicevox" in name:
@@ -92,6 +95,7 @@ CATEGORY_LABELS = {
     "inner": "身内鯖Bot",
     "public": "公開鯖Bot",
     "sabanpu": "鯖ばんぷ",
+    "standalone": "その他Bot",
     "atlas": "ATLAS",
     "voice": "音声（VOICEVOX / whisper）",
     "pm2": "pm2配下",
@@ -285,6 +289,16 @@ def related_guard_checks(checks: dict[str, Any], unit: str = "",
             wanted.add("atlas-http")
         if base == "nightcalm-whisper":
             wanted.add("unit-whisper")
+        # 💡 Guard 側の短縮名（unit-nightcalm-<名前> 等）にも合わせる
+        if base.startswith("nightcalm-sabalang-"):
+            wanted.add("unit-nightcalm-"
+                       + base.removeprefix("nightcalm-sabalang-"))
+        if base == "voicevox-engine":
+            wanted.add("listen-voicevox")
+        if base == "llama-server":
+            wanted.add("listen-llama")
+        if base == "lolbot":
+            wanted.add("listen-lolbot")
     if pm2_name:
         wanted.add(f"proc-{pm2_name}")
         wanted.add(f"log-{pm2_name}-out")

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- ServerPortal: Bot管理の関連Guardチェックが短縮名（`unit-nightcalm-<名前>`）や待ち受けチェック（VOICEVOX・llama・lolbot）に一致せず「関連するGuardチェックはありません」と出る問題を修正。pm2卒業後のsystemd版Bot（invite-tracker・logbot・suzushiro・lolbot・VOICEVOX・llama）の設定プロファイルを追加し、env書き込みを所有者・権限を保つ上書き方式へ変更。設定ファイルを読めない場合は空欄ではなく警告を表示する。
+
 ## 1.6.0
 
 - ServerPortal: 電源コマンドとターミナル作成にパスワード再認証（5分間有効）を必須化。`POST /api/v1/reauth` を追加し、未再認証時は `403 reauth_required` を返す。UIはパスワード入力モーダルで再認証して元の操作を再試行する。ログイン画面にパスワード表示切替を追加。

@@ -1,5 +1,9 @@
 # 📌 ServerPortal systemd unit 例
 # 📌 配置先に合わせて WorkingDirectory と ExecStart を調整してください。
+# 💡 Bot管理で journal・各Botの設定を読む場合は、実行ユーザーへ
+# 💡 systemd-journal と各Botのグループを SupplementaryGroups で渡し、
+# 💡 設定 env・ストアの置き場を ReadWritePaths へ追加してください
+# 💡 （ProtectSystem=full では /etc 配下が読み取り専用になります）。
 [Unit]
 Description=ServerPortal
 After=network.target
