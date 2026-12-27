@@ -203,8 +203,11 @@ def parse_systemd_units_by_type(text: str) -> dict[str, Any]:
     for unit, active, sub in _systemd_unit_rows(text):
         kind = unit_type(unit)
         bucket = by_type.setdefault(
-            kind, {"total": 0, "running": 0, "failed": 0})
+            kind, {"total": 0, "active": 0, "running": 0,
+                   "failed": 0})
         bucket["total"] += 1
+        if active == "active":
+            bucket["active"] += 1
         if active == "active" and sub == "running":
             bucket["running"] += 1
         if active == "failed" or sub == "failed":

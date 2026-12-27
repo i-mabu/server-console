@@ -487,7 +487,14 @@ def listening_ports(proc_root: str = "/proc") -> list[dict[str, Any]]:
         owner = owners.get(inodes.get(key, ""))
         if owner:
             entry.update(owner)
-    return sorted(ports.values(),
+    # 💡 同じ範囲・所有者の重複（ntp の多数アドレス等）は1行に集約
+    deduped: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for entry in ports.values():
+        dkey = (entry["protocol"], entry["port"], entry["scope"],
+                entry["process"], entry["unit"])
+        if dkey not in deduped:
+            deduped[dkey] = entry
+    return sorted(deduped.values(),
                   key=lambda p: (p["port"], p["protocol"],
                                  p["address"]))
 
