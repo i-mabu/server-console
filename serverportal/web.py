@@ -308,6 +308,11 @@ background:currentColor;flex:none}
 .badge.ok{background:var(--ok-soft);color:var(--ok)}
 .badge.warn{background:var(--warn-soft);color:var(--warn)}
 .badge.ng{background:var(--ng-soft);color:var(--ng)}
+.badge.muted-badge{background:var(--surface-2,#eee);color:var(--muted)}
+.ng-text{color:var(--ng);font-weight:600}
+tr.row-ng td{background:var(--ng-soft)}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.4rem 1.2rem}
+.log-view{max-height:480px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 .badge.plain::before{display:none}
 .port-chip{display:inline-block;font-family:var(--mono);font-size:.8rem;
 background:var(--surface-2);border:1px solid var(--line);
@@ -464,6 +469,7 @@ thead th,tbody td{padding:.5rem .55rem}}
 <p class="small-note" id="update-check" role="status" aria-live="polite"></p>
 <nav class="tabs" role="tablist" aria-label="機能切替">
 <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>ダッシュボード</button>
+<button type="button" role="tab" data-tab="bots" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>Bot管理</button>
 <button type="button" role="tab" data-tab="terminal" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12.5 15H17"/></svg>ターミナル</button>
 <button type="button" role="tab" data-tab="files" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8A2 2 0 0 1 21 9.5v8A2 2 0 0 1 19 19.5H5A2 2 0 0 1 3 17.5z"/></svg>ファイル</button>
 <button type="button" role="tab" data-tab="docker" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>コンテナ</button>
@@ -516,6 +522,18 @@ thead th,tbody td{padding:.5rem .55rem}}
 <summary><strong>電源</strong> <span class="section-note">危険操作（設定で明示的に有効化したときだけ使える opt-in 機能）</span></summary>
 <div id="power-body"><p class="loading">読み込み中…</p></div>
 </details>
+</section>
+</div>
+<div class="panel" id="panel-bots" hidden>
+<section class="card">
+<div class="section-head"><h2>Bot 管理コンソール</h2><span class="section-note">各Botの状態・ログ・操作（操作は確認＋再認証＋監査ログ付き）</span></div>
+<div id="bots-list-wrap">
+<div class="row"><label>検索 <input type="search" id="bots-search" placeholder="Bot名・ユニット名"></label>
+<label>表示 <select id="bots-filter"><option value="all">すべて</option><option value="abnormal">異常のみ</option><option value="running">稼働中のみ</option><option value="stopped">意図的停止のみ</option></select></label>
+<button class="sub" type="button" id="bots-reload">一覧を再読込</button></div>
+<div id="bots-body"><p class="loading">読み込み中…</p></div>
+</div>
+<div id="bot-detail" hidden></div>
 </section>
 </div>
 <div class="panel" id="panel-terminal" hidden>
@@ -1255,17 +1273,12 @@ async function showLogs(unit) {
 async function doAction(unit, action) {
   if (!confirm(unit + " を " + action + " します。よろしいですか？")) return;
   try {
-    const res = await fetch("/api/v1/services/" +
-      encodeURIComponent(unit) + "/action", {
-      method: "POST",
-      headers: {"Content-Type": "application/json",
-        "X-CSRF-Token": csrfToken},
-      body: JSON.stringify({action: action, confirm: true})
-    });
-    const data = await res.json();
-    alert(data.message || ("HTTP " + res.status));
+    const data = await apiJsonWithReauth("/api/v1/services/" +
+      encodeURIComponent(unit) + "/action",
+      {action: action, confirm: true});
+    alert(data.message || "実行しました");
     refresh();
-  } catch (e) { alert("操作に失敗しました。"); }
+  } catch (e) { alert("操作に失敗しました: " + (e.message || e)); }
 }
 function renderGuard(guard) {
   const box = document.getElementById("guard");
@@ -1715,18 +1728,553 @@ function disabledHtml(name, section) {
     "を追加して Portal を再起動すると使えます" +
     "（パスワード設定必須。危険性は README / SECURITY.md 参照）。</p></div>";
 }
+// 🤖 Bot 管理コンソール
+let botsData = [];
+let botsAllowActions = false;
+let botDetailState = null;
+let botLogTimer = null;
+const BOT_CATEGORY_ORDER = ["nightcalm", "inner", "public", "sabanpu",
+  "atlas", "voice", "pm2", "infra", "other", "stopped"];
+function botStatusBadge(bot) {
+  if (!bot.ok) return '<span class="badge ng">異常</span>';
+  if (bot.expected === "stopped") {
+    return '<span class="badge muted-badge">停止中（意図的）</span>';
+  }
+  return '<span class="badge ok">稼働中</span>';
+}
+async function loadBots() {
+  const box = document.getElementById("bots-body");
+  try {
+    const data = await api("/api/v1/bots");
+    botsData = data.bots || [];
+    botsAllowActions = !!data.allow_actions;
+    renderBotList();
+  } catch (e) {
+    box.innerHTML = '<p class="state-box ng">Bot 一覧を取得できません' +
+      "でした。</p>";
+  }
+}
+function renderBotList() {
+  const box = document.getElementById("bots-body");
+  const query = (document.getElementById("bots-search").value || "")
+    .toLowerCase();
+  const filter = document.getElementById("bots-filter").value;
+  const abnormal = botsData.filter(function (b) { return !b.ok; });
+  let html = '<p class="muted">全 ' + botsData.length + " 件" +
+    (abnormal.length
+      ? '　<span class="ng-text">異常 ' + abnormal.length + " 件: " +
+        esc(abnormal.map(function (b) { return b.label; }).join("、")) +
+        "</span>"
+      : "　異常はありません") +
+    (botsAllowActions ? "" :
+      "　（操作は無効です。allow_actions が必要）") + "</p>";
+  BOT_CATEGORY_ORDER.forEach(function (category) {
+    const group = botsData.filter(function (b) {
+      if (b.category !== category) return false;
+      if (filter === "abnormal" && b.ok) return false;
+      if (filter === "running" &&
+          !(b.ok && b.expected !== "stopped")) return false;
+      if (filter === "stopped" && b.expected !== "stopped") return false;
+      if (query && (b.label + " " + b.id).toLowerCase()
+          .indexOf(query) < 0) return false;
+      return true;
+    });
+    if (!group.length) return;
+    html += "<h3>" + esc(group[0].category_label) + "（" +
+      group.length + "）</h3>";
+    html += '<div class="scroll"><table><thead><tr><th>Bot</th>' +
+      "<th>状態</th><th>稼働時間</th><th>再起動</th><th>メモリ</th>" +
+      "<th>ユニット / プロセス</th><th></th></tr></thead><tbody>";
+    group.forEach(function (b) {
+      html += '<tr class="' + (b.ok ? "" : "row-ng") + '"><td>' +
+        esc(b.label) + "</td><td>" + botStatusBadge(b) +
+        ' <span class="muted">' + esc(b.active_state) +
+        (b.sub_state ? " / " + esc(b.sub_state) : "") + "</span></td>" +
+        "<td>" + esc(uptimeText(b.uptime_seconds)) + "</td><td>" +
+        esc(b.restarts == null ? "—" : b.restarts) + "</td><td>" +
+        esc(bytes(b.memory_bytes)) + '</td><td><code>' + esc(b.id) +
+        '</code></td><td><button class="sub" type="button" ' +
+        'data-bot-kind="' + esc(b.kind) + '" data-bot-id="' +
+        esc(b.id) + '">詳細</button></td></tr>';
+    });
+    html += "</tbody></table></div>";
+  });
+  box.innerHTML = html || '<p class="empty">該当する Bot がありません。</p>';
+  box.querySelectorAll("[data-bot-id]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      openBotDetail(btn.dataset.botKind, btn.dataset.botId);
+    });
+  });
+}
+function botDetailUrl(kind, id) {
+  return kind === "pm2"
+    ? "/api/v1/bots/pm2/" + encodeURIComponent(id)
+    : "/api/v1/bots/" + encodeURIComponent(id);
+}
+async function openBotDetail(kind, id) {
+  stopBotLogTimer();
+  document.getElementById("bots-list-wrap").hidden = true;
+  const box = document.getElementById("bot-detail");
+  box.hidden = false;
+  box.innerHTML = '<p class="loading">読み込み中…</p>';
+  try {
+    const data = await api(botDetailUrl(kind, id));
+    botDetailState = data;
+    renderBotDetail(data);
+    loadBotLogs();
+  } catch (e) {
+    box.innerHTML = '<p class="state-box ng">詳細を取得できません' +
+      'でした。</p><button class="sub" type="button" ' +
+      'id="bot-back">一覧へ戻る</button>';
+    document.getElementById("bot-back")
+      .addEventListener("click", closeBotDetail);
+  }
+}
+function closeBotDetail() {
+  stopBotLogTimer();
+  botDetailState = null;
+  document.getElementById("bot-detail").hidden = true;
+  document.getElementById("bots-list-wrap").hidden = false;
+  loadBots();
+}
+function stopBotLogTimer() {
+  if (botLogTimer) { clearInterval(botLogTimer); botLogTimer = null; }
+}
+function detailRows(rows) {
+  return '<dl class="detail-grid">' + rows.filter(Boolean).map(
+    function (row) {
+      return '<div class="row-item"><dt>' + esc(row[0]) +
+        "</dt><dd>" + row[1] + "</dd></div>";
+    }).join("") + "</dl>";
+}
+function renderBotDetail(data) {
+  const box = document.getElementById("bot-detail");
+  const d = data.detail || {};
+  const isPm2 = data.kind === "pm2";
+  const running = isPm2 ? d.status === "online"
+    : d.active_state === "active";
+  let html = '<div class="row"><button class="sub" type="button" ' +
+    'id="bot-back">← 一覧へ戻る</button><h3 style="margin:0">' +
+    esc(data.label) + "</h3>" +
+    botStatusBadge({ok: data.ok !== false &&
+      (isPm2 ? true : data.ok),
+      expected: isPm2 ? (running ? "running" : "stopped")
+        : data.expected}) +
+    ' <span class="muted">' + esc(data.category_label) + "</span></div>";
+  if (isPm2) {
+    html += detailRows([
+      ["プロセス名", "<code>" + esc(d.name) + "</code>"],
+      ["状態", esc(d.status) + (d.pid ? "（PID " + esc(d.pid) + "）" : "")],
+      ["稼働時間", esc(uptimeText(d.uptime_seconds))],
+      ["再起動回数", esc(d.restarts == null ? "—" : d.restarts) +
+        (d.unstable_restarts ? "（不安定再起動 " +
+          esc(d.unstable_restarts) + "）" : "")],
+      ["メモリ / CPU", esc(bytes(d.memory_bytes)) + " / " +
+        esc(d.cpu_percent == null ? "—" : d.cpu_percent + "%")],
+      ["配置パス（cwd）", "<code>" + esc(d.cwd || "—") + "</code>"],
+      ["スクリプト", "<code>" + esc(d.script || "—") + "</code>"],
+      ["ログ（標準出力）", "<code>" + esc(d.out_log || "—") + "</code>"],
+      ["ログ（標準エラー）", "<code>" + esc(d.error_log || "—") +
+        "</code>"],
+      d.node_version ? ["Node", esc(d.node_version)] : null,
+    ]);
+  } else {
+    html += detailRows([
+      ["ユニット", "<code>" + esc(d.unit) + "</code>"],
+      ["状態", esc(d.active_state) + " / " + esc(d.sub_state) +
+        (d.main_pid ? "（PID " + esc(d.main_pid) + "）" : "")],
+      ["説明", esc(d.description || "—")],
+      ["稼働時間", esc(uptimeText(d.uptime_seconds))],
+      ["再起動回数", esc(d.restarts == null ? "—" : d.restarts)],
+      ["メモリ", esc(bytes(d.memory_bytes))],
+      ["累計CPU時間", esc(d.cpu_seconds == null ? "—"
+        : Number(d.cpu_seconds).toFixed(1) + " 秒")],
+      ["実行ユーザー", esc(d.user || "root")],
+      ["配置パス（作業dir）", "<code>" +
+        esc(d.working_directory || "—") + "</code>"],
+      ["実行ファイル", "<code>" + esc(d.exec_path || "—") + "</code>"],
+      ["再起動ポリシー", esc(d.restart_policy || "—")],
+      ["有効化状態", esc(d.unit_file_state || "—") +
+        (d.result ? " / 結果 " + esc(d.result) : "")],
+    ]);
+    const locations = data.config_locations || [];
+    if (locations.length) {
+      html += "<h4>設定ファイルの所在</h4>" +
+        '<p class="muted">env はキー名のみ表示します（値は表示' +
+        "しません）。</p><ul>";
+      locations.forEach(function (loc) {
+        html += "<li>" + esc(loc.kind) + ": <code>" + esc(loc.path) +
+          "</code>" +
+          (loc.keys && loc.keys.length
+            ? '<br><span class="muted">キー: ' +
+              esc(loc.keys.join(", ")) + "</span>" : "") + "</li>";
+      });
+      html += "</ul>";
+    }
+  }
+  const checks = data.guard_checks || [];
+  html += "<h4>ServerGuard チェック</h4>";
+  html += checks.length
+    ? "<ul>" + checks.map(function (c) {
+        return "<li>" + (c.status === "ok"
+          ? '<span class="badge ok">ok</span>'
+          : '<span class="badge ng">' + esc(c.status) + "</span>") +
+          " <code>" + esc(c.name) + "</code> " +
+          esc(c.detail || "") + "</li>";
+      }).join("") + "</ul>"
+    : '<p class="muted">関連する Guard チェックはありません。</p>';
+  const canAct = data.allow_actions && !data.protected &&
+    data.expected !== "stopped";
+  html += "<h4>設定</h4>" +
+    '<div id="bot-settings"><p class="loading">読み込み中…</p></div>';
+  html += "<h4>操作</h4>";
+  if (data.protected) {
+    html += '<p class="muted">管理経路を失うため Portal からは' +
+      "操作できません。</p>";
+  } else if (data.expected === "stopped") {
+    html += '<p class="muted">意図的停止として設定されているため' +
+      "起動できません。</p>";
+  } else if (!data.allow_actions) {
+    html += '<p class="muted">操作は無効です' +
+      "（allow_actions = true が必要）。</p>";
+  }
+  html += '<div class="row">' +
+    ["start", "restart", "stop"].map(function (action) {
+      const label = {start: "起動", restart: "再起動",
+        stop: "停止"}[action];
+      const disabled = !canAct ||
+        (action === "start" && running) ||
+        (action !== "start" && !running);
+      return '<button type="button" class="' +
+        (action === "stop" ? "danger" : "sub") +
+        '" data-bot-action="' + action + '"' +
+        (disabled ? " disabled" : "") + ">" + label + "</button>";
+    }).join("") +
+    '<span class="muted">確認＋パスワード再認証＋監査ログ付き</span></div>';
+  html += "<h4>ログ</h4>" +
+    '<div class="row"><label>行数 <select id="bot-log-lines">' +
+    [100, 200, 500, 1000].map(function (n) {
+      return '<option value="' + n + '"' +
+        (n === 200 ? " selected" : "") + ">" + n + "</option>";
+    }).join("") + "</select></label>" +
+    (isPm2
+      ? '<label>種別 <select id="bot-log-source">' +
+        '<option value="out">標準出力</option>' +
+        '<option value="error">標準エラー</option></select></label>'
+      : "") +
+    '<label>絞り込み <input type="search" id="bot-log-q" ' +
+    'placeholder="キーワード"></label>' +
+    '<label><input type="checkbox" id="bot-log-auto"> ' +
+    "自動更新（5秒）</label>" +
+    '<button class="sub" type="button" id="bot-log-reload">' +
+    "再読込</button>" +
+    '<button class="sub" type="button" id="bot-log-copy">' +
+    "コピー</button></div>" +
+    '<pre id="bot-logs" class="log-view">読み込み中…</pre>';
+  box.innerHTML = html;
+  document.getElementById("bot-back")
+    .addEventListener("click", closeBotDetail);
+  loadBotSettings(data);
+  box.querySelectorAll("[data-bot-action]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      doBotAction(data, btn.dataset.botAction);
+    });
+  });
+  document.getElementById("bot-log-reload")
+    .addEventListener("click", loadBotLogs);
+  document.getElementById("bot-log-lines")
+    .addEventListener("change", loadBotLogs);
+  const source = document.getElementById("bot-log-source");
+  if (source) source.addEventListener("change", loadBotLogs);
+  let qTimer = null;
+  document.getElementById("bot-log-q")
+    .addEventListener("input", function () {
+      clearTimeout(qTimer);
+      qTimer = setTimeout(loadBotLogs, 400);
+    });
+  document.getElementById("bot-log-auto")
+    .addEventListener("change", function () {
+      stopBotLogTimer();
+      if (this.checked) {
+        botLogTimer = setInterval(loadBotLogs, 5000);
+      }
+    });
+  document.getElementById("bot-log-copy")
+    .addEventListener("click", function () {
+      const text = document.getElementById("bot-logs").textContent;
+      if (navigator.clipboard) navigator.clipboard.writeText(text);
+    });
+}
+async function loadBotLogs() {
+  if (!botDetailState) return;
+  const pre = document.getElementById("bot-logs");
+  if (!pre) return;
+  const lines = document.getElementById("bot-log-lines").value;
+  const q = document.getElementById("bot-log-q").value || "";
+  const sourceEl = document.getElementById("bot-log-source");
+  let url = botDetailUrl(botDetailState.kind, botDetailState.id) +
+    "/logs?lines=" + encodeURIComponent(lines);
+  if (q) url += "&q=" + encodeURIComponent(q);
+  if (sourceEl) url += "&source=" + encodeURIComponent(sourceEl.value);
+  try {
+    const data = await api(url);
+    pre.textContent = (data.lines || []).join("\\n") ||
+      "（該当するログがありません）";
+    pre.scrollTop = pre.scrollHeight;
+  } catch (e) {
+    pre.textContent = "ログを取得できませんでした。";
+  }
+}
+async function doBotAction(data, action) {
+  const label = {start: "起動", restart: "再起動", stop: "停止"}[action];
+  if (!confirm(data.label + " を" + label +
+      "します。よろしいですか？")) return;
+  const path = data.kind === "pm2"
+    ? "/api/v1/bots/pm2/" + encodeURIComponent(data.id) + "/action"
+    : "/api/v1/services/" + encodeURIComponent(data.id) + "/action";
+  try {
+    const result = await apiJsonWithReauth(path,
+      {action: action, confirm: true});
+    alert(result.message || "実行しました");
+  } catch (e) {
+    alert("操作に失敗しました: " + (e.message || e));
+  }
+  openBotDetail(data.kind, data.id);
+}
+document.getElementById("bots-search")
+  .addEventListener("input", renderBotList);
+document.getElementById("bots-filter")
+  .addEventListener("change", renderBotList);
+document.getElementById("bots-reload")
+  .addEventListener("click", loadBots);
+// 🤖 Bot 設定編集（ホワイトリスト項目のみ）
+async function loadBotSettings(data) {
+  const box = document.getElementById("bot-settings");
+  if (!box) return;
+  try {
+    const settings = await api(botDetailUrl(data.kind, data.id) +
+      "/settings");
+    renderBotSettings(data, settings);
+  } catch (e) {
+    box.innerHTML = '<p class="muted">このBotの設定編集には対応して' +
+      "いません（状態・ログ・操作のみ）。</p>";
+  }
+}
+function dictRowsHtml(field) {
+  const value = field.value || {};
+  let rows = "";
+  Object.keys(value).forEach(function (key) {
+    const item = value[key];
+    if (field.type === "dict_route") {
+      rows += '<div class="row dict-row"><input type="text" ' +
+        'class="dict-key" value="' + esc(key) + '" size="28">' +
+        '<input type="text" class="dict-channel" value="' +
+        esc(item.channel_id || "") + '" size="22" ' +
+        'placeholder="チャンネルID">' +
+        '<input type="text" class="dict-name" value="' +
+        esc(item.channel_name || "") + '" size="28" ' +
+        'placeholder="チャンネル名">' +
+        '<button class="sub dict-remove" type="button">削除</button>' +
+        "</div>";
+    } else {
+      rows += '<div class="row dict-row"><input type="text" ' +
+        'class="dict-key" value="' + esc(key) + '" size="40">' +
+        '<input type="text" class="dict-value" value="' +
+        esc(item) + '" size="30">' +
+        '<button class="sub dict-remove" type="button">削除</button>' +
+        "</div>";
+    }
+  });
+  return rows;
+}
+function renderBotSettings(data, settings) {
+  const box = document.getElementById("bot-settings");
+  let html = "";
+  if (settings.note) {
+    html += '<p class="muted">' + esc(settings.note) + "</p>";
+  }
+  if (settings.store_path) {
+    html += '<p class="muted">ストア: <code>' +
+      esc(settings.store_path) + "</code>" +
+      (settings.env_path ? "　env: <code>" +
+        esc(settings.env_path) + "</code>" : "") + "</p>";
+  }
+  (settings.fields || []).forEach(function (field, index) {
+    html += '<div class="setting-field" data-index="' + index + '">' +
+      "<label><strong>" + esc(field.label) + "</strong>" +
+      (field.note ? ' <span class="muted">（' + esc(field.note) +
+        "）</span>" : "") + "</label><br>";
+    if (!field.editable) {
+      let shown = field.value;
+      if (Array.isArray(shown)) shown = shown.join(", ") || "（なし）";
+      else if (shown && typeof shown === "object") {
+        shown = Object.keys(shown).map(function (k) {
+          return k + "=" + shown[k];
+        }).join(", ") || "（なし）";
+      }
+      html += '<span class="muted">' +
+        esc(shown == null || shown === "" ? "（未設定）" : shown) +
+        "</span>";
+    } else if (field.type === "bool") {
+      html += '<label><input type="checkbox" class="setting-input" ' +
+        (field.value ? "checked" : "") + "> 有効</label>";
+    } else if (field.type === "flag") {
+      html += '<select class="setting-input">' +
+        [["", "（未設定=既定）"], ["on", "on"], ["off", "off"]]
+          .map(function (pair) {
+            return '<option value="' + pair[0] + '"' +
+              (String(field.value || "") === pair[0]
+                ? " selected" : "") + ">" + pair[1] + "</option>";
+          }).join("") + "</select>";
+    } else if (field.type.indexOf("dict_") === 0) {
+      html += '<div class="dict-rows">' + dictRowsHtml(field) +
+        '</div><button class="sub dict-add" type="button">' +
+        "行を追加</button>";
+    } else if (field.type === "text" &&
+        String(field.value || "").length > 80) {
+      html += '<textarea class="setting-input" rows="3" cols="70">' +
+        esc(field.value || "") + "</textarea>";
+    } else {
+      html += '<input type="text" class="setting-input" size="44" ' +
+        'value="' + esc(field.value == null ? "" : field.value) +
+        '">';
+    }
+    html += "</div>";
+  });
+  if (settings.bump_state && settings.bump_state.length) {
+    html += "<h5>検知状態</h5><ul>" + settings.bump_state.map(
+      function (row) {
+        return "<li>" + esc(row.service_key) + "（ギルド " +
+          esc(row.guild_id) + "）最終検知 " +
+          esc(row.last_bumped_at || "—") + " / 次回目安 " +
+          esc(row.next_at || "—") + "</li>";
+      }).join("") + "</ul>";
+  }
+  const editable = (settings.fields || []).some(function (f) {
+    return f.editable;
+  });
+  if (editable) {
+    html += '<div class="row" style="margin-top:.8rem">' +
+      '<button type="button" id="bot-settings-save">' +
+      "設定を保存して再起動・反映確認</button>" +
+      '<span class="muted">変更した項目だけを、確認＋再認証のうえ' +
+      "保存します。書き換え前にバックアップを取り、反映確認に" +
+      "失敗したら自動で戻します。</span></div>" +
+      '<p id="bot-settings-result" role="status"></p>';
+  }
+  box.innerHTML = html;
+  box.querySelectorAll(".dict-add").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const wrap = btn.parentElement.querySelector(".dict-rows");
+      const field = settings.fields[
+        Number(btn.closest(".setting-field").dataset.index)];
+      const row = document.createElement("div");
+      row.className = "row dict-row";
+      row.innerHTML = field.type === "dict_route"
+        ? '<input type="text" class="dict-key" size="28" ' +
+          'placeholder="ジャンル名"><input type="text" ' +
+          'class="dict-channel" size="22" placeholder="チャンネルID">' +
+          '<input type="text" class="dict-name" size="28" ' +
+          'placeholder="チャンネル名">' +
+          '<button class="sub dict-remove" type="button">削除</button>'
+        : '<input type="text" class="dict-key" size="40">' +
+          '<input type="text" class="dict-value" size="30">' +
+          '<button class="sub dict-remove" type="button">削除</button>';
+      wrap.appendChild(row);
+      bindDictRemove(row);
+    });
+  });
+  box.querySelectorAll(".dict-row").forEach(bindDictRemove);
+  const save = document.getElementById("bot-settings-save");
+  if (save) {
+    save.addEventListener("click", function () {
+      saveBotSettings(data, settings);
+    });
+  }
+}
+function bindDictRemove(row) {
+  const btn = row.querySelector(".dict-remove");
+  if (btn) btn.addEventListener("click", function () { row.remove(); });
+}
+function collectSettingValue(field, wrap) {
+  if (field.type === "bool") {
+    return wrap.querySelector(".setting-input").checked;
+  }
+  if (field.type.indexOf("dict_") === 0) {
+    const result = {};
+    wrap.querySelectorAll(".dict-row").forEach(function (row) {
+      const key = row.querySelector(".dict-key").value.trim();
+      if (!key) return;
+      if (field.type === "dict_route") {
+        result[key] = {
+          channel_id: row.querySelector(".dict-channel").value.trim(),
+          channel_name: row.querySelector(".dict-name").value.trim()};
+      } else {
+        result[key] = row.querySelector(".dict-value").value.trim();
+      }
+    });
+    return result;
+  }
+  const raw = wrap.querySelector(".setting-input").value;
+  if (field.type === "number") return Number(raw);
+  return raw.trim();
+}
+async function saveBotSettings(data, settings) {
+  const box = document.getElementById("bot-settings");
+  const changes = {};
+  (settings.fields || []).forEach(function (field, index) {
+    if (!field.editable) return;
+    const wrap = box.querySelector(
+      '.setting-field[data-index="' + index + '"]');
+    const value = collectSettingValue(field, wrap);
+    const before = field.value == null ? "" : field.value;
+    if (JSON.stringify(value) !== JSON.stringify(before) &&
+        !(value === "" && before === "")) {
+      changes[field.key] = value;
+    }
+  });
+  const result = document.getElementById("bot-settings-result");
+  if (!Object.keys(changes).length) {
+    result.textContent = "変更がありません。";
+    return;
+  }
+  if (!confirm(data.label + " の設定 " +
+      Object.keys(changes).length +
+      " 件を保存し、対象Botだけ再起動して反映確認します。" +
+      "よろしいですか？")) return;
+  result.textContent = "保存・再起動・反映確認中…（最大1分ほど）";
+  try {
+    const res = await apiJsonWithReauth(
+      botDetailUrl(data.kind, data.id) + "/settings",
+      {confirm: true, changes: changes});
+    const verify = res.verify || {};
+    result.textContent = res.ok
+      ? "保存しました。稼働: " + (verify.active ? "active" : "?") +
+        " / ERROR: " + ((verify.errors || []).length) + "件" +
+        (verify.heartbeat_after != null
+          ? " / heartbeat " + verify.heartbeat_before + "→" +
+            verify.heartbeat_after : "") +
+        " / バックアップ: " + (res.backups || []).join(", ")
+      : "反映確認に失敗したため、バックアップへ戻して再起動" +
+        "しました。バックアップ: " + (res.backups || []).join(", ");
+  } catch (e) {
+    result.textContent = "保存に失敗しました: " + (e.message || e);
+  }
+  loadBotSettings(data);
+}
 // 📌 タブ切替
 document.querySelectorAll("nav.tabs button").forEach(function (btn) {
   btn.addEventListener("click", function () {
     document.querySelectorAll("nav.tabs button").forEach(function (b) {
       b.setAttribute("aria-selected", String(b === btn));
     });
-    ["dashboard", "terminal", "files", "docker"].forEach(function (name) {
+    ["dashboard", "bots", "terminal", "files", "docker"].forEach(function (name) {
       document.getElementById("panel-" + name).hidden =
         name !== btn.dataset.tab;
     });
     document.getElementById("banner").classList.toggle(
       "compact", btn.dataset.tab !== "dashboard");
+    if (btn.dataset.tab === "bots" && !botDetailState) loadBots();
     if (btn.dataset.tab === "files") loadFiles();
     if (btn.dataset.tab === "docker" && features.docker.enabled) {
       loadDocker();
@@ -1735,7 +2283,7 @@ document.querySelectorAll("nav.tabs button").forEach(function (btn) {
     history.replaceState(null, "", "#" + btn.dataset.tab);
   });
 });
-if (["terminal", "files", "docker"].indexOf(
+if (["bots", "terminal", "files", "docker"].indexOf(
     location.hash.slice(1)) >= 0) {
   const initial = document.querySelector(
     'nav.tabs button[data-tab="' + location.hash.slice(1) + '"]');

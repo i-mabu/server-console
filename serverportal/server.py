@@ -28,6 +28,12 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import __version__
 from .auth import LoginLimiter, SessionStore, verify_api_token, verify_password
 from .config import ConfigError, is_loopback, normalize_service_entries
+from .botsettings import (SettingsError, apply_pm2_settings,
+                        apply_unit_settings, get_pm2_settings,
+                        get_settings)
+from .bots import (CATEGORY_LABELS, categorize, config_locations,
+                   filter_lines, pm2_action, pm2_log_tail,
+                   pm2_processes, related_guard_checks, unit_detail)
 from .docker import DockerClient, DockerError
 from .files import FileError, FileManager
 from .terminal import TerminalError, TerminalManager
@@ -684,6 +690,9 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 self._json(200, {"unit": unit,
                                  "lines": service_logs(unit, lines)})
                 return
+            if path == "/api/v1/bots" or path.startswith("/api/v1/bots/"):
+                self._handle_bots_get(path, query)
+                return
             if path == "/api/v1/guard":
                 guard = guard_summary(str(app.cfg.get("guard_state_dir", "")))
                 if guard is None:
@@ -954,6 +963,14 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             if path.startswith("/api/v1/services/") \
                     and path.endswith("/action"):
                 self._handle_action(path)
+                return
+            if path.startswith("/api/v1/bots/pm2/") \
+                    and path.endswith("/action"):
+                self._handle_pm2_action(path)
+                return
+            if path.startswith("/api/v1/bots/") \
+                    and path.endswith("/settings"):
+                self._handle_bot_settings_post(path)
                 return
             if path.startswith("/api/v1/terminal/"):
                 self._handle_terminal_post(path)
@@ -1306,6 +1323,298 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
                 "__ERROR__",
                 '<p class="error">パスワードが正しくありません。</p>'))
 
+
+        # 🤖 Bot 管理コンソール（一覧・詳細・ログ）
+        def _guard_checks(self) -> dict[str, Any]:
+            guard = guard_summary(
+                str(app.cfg.get("guard_state_dir", ""))) or {}
+            checks = guard.get("checks")
+            return checks if isinstance(checks, dict) else {}
+
+        def _handle_bots_get(self, path: str,
+                             query: dict[str, list[str]]) -> None:
+            entries = {e["unit"]: e for e in app.service_settings()}
+            checks = self._guard_checks()
+            if path == "/api/v1/bots":
+                bots = []
+                for entry in app.service_settings():
+                    detail = unit_detail(entry["unit"])
+                    expected = entry.get("expected", "running")
+                    if expected == "stopped":
+                        ok = detail["active_state"] == "inactive"
+                        category = "stopped"
+                    else:
+                        ok = detail["active_state"] == "active"
+                        category = categorize(entry["unit"],
+                                              entry.get("label", ""))
+                    bots.append({
+                        "kind": "unit",
+                        "id": entry["unit"],
+                        "label": entry.get("label") or entry["unit"],
+                        "category": category,
+                        "category_label": CATEGORY_LABELS.get(
+                            category, category),
+                        "expected": expected,
+                        "ok": ok,
+                        "active_state": detail["active_state"],
+                        "sub_state": detail["sub_state"],
+                        "main_pid": detail["main_pid"],
+                        "restarts": detail["restarts"],
+                        "memory_bytes": detail["memory_bytes"],
+                        "uptime_seconds": detail["uptime_seconds"],
+                        "protected": entry["unit"] in (
+                            "serverportal.service",
+                            "tailscaled.service"),
+                    })
+                # 💡 pm2 配下は 1 プロセス = 1 Bot として並べる
+                for proc in pm2_processes():
+                    online = proc["status"] == "online"
+                    bots.append({
+                        "kind": "pm2",
+                        "id": proc["name"],
+                        "label": proc["name"] + "（pm2）",
+                        "category": "pm2",
+                        "category_label": CATEGORY_LABELS["pm2"],
+                        "expected": "running" if online else "stopped",
+                        "ok": True,
+                        "active_state": ("active" if online
+                                         else "inactive"),
+                        "sub_state": proc["status"],
+                        "main_pid": proc["pid"],
+                        "restarts": proc["restarts"],
+                        "memory_bytes": proc["memory_bytes"],
+                        "uptime_seconds": proc["uptime_seconds"],
+                        "protected": False,
+                    })
+                self._json(200, {
+                    "bots": bots,
+                    "allow_actions": bool(app.cfg.get("allow_actions")),
+                    "categories": CATEGORY_LABELS,
+                })
+                return
+            rest = path[len("/api/v1/bots/"):]
+            try:
+                lines = int(query.get("lines", ["200"])[0])
+            except ValueError:
+                lines = 200
+            lines = max(1, min(lines, 1000))
+            search = query.get("q", [""])[0][:100]
+            if rest.startswith("pm2/"):
+                name = unquote(rest[len("pm2/"):])
+                is_logs = name.endswith("/logs")
+                if is_logs:
+                    name = name[:-len("/logs")]
+                if name.endswith("/settings"):
+                    settings = get_pm2_settings(
+                        name[:-len("/settings")])
+                    if settings is None:
+                        self._json(404, {"error": "not_found",
+                                         "message": "設定編集に"
+                                                    "対応していません"})
+                    else:
+                        self._json(200, settings)
+                    return
+                proc = next((x for x in pm2_processes()
+                             if x["name"] == name), None)
+                if proc is None:
+                    self._json(404, {"error": "not_found",
+                                     "message": "pm2 プロセスが"
+                                                "ありません"})
+                    return
+                if is_logs:
+                    source = query.get("source", ["out"])[0]
+                    log_path = (proc["error_log"]
+                                if source == "error"
+                                else proc["out_log"])
+                    raw = pm2_log_tail(log_path, lines)
+                    self._json(200, {
+                        "id": name, "source": source,
+                        "lines": filter_lines(raw, search),
+                        "total": len(raw)})
+                    return
+                self._json(200, {
+                    "kind": "pm2", "id": name, "label": name,
+                    "category": "pm2",
+                    "category_label": CATEGORY_LABELS["pm2"],
+                    "detail": proc,
+                    "guard_checks": related_guard_checks(
+                        checks, pm2_name=name),
+                    "allow_actions": bool(
+                        app.cfg.get("allow_actions")),
+                })
+                return
+            if rest.endswith("/settings"):
+                unit = unquote(rest[:-len("/settings")])
+                if unit not in entries:
+                    self._json(404, {"error": "not_configured",
+                                     "message": "設定済みサービスでは"
+                                                "ありません"})
+                    return
+                settings = get_settings(unit)
+                if settings is None:
+                    self._json(404, {"error": "not_found",
+                                     "message": "設定編集に"
+                                                "対応していません"})
+                else:
+                    self._json(200, settings)
+                return
+            is_logs = rest.endswith("/logs")
+            unit = unquote(rest[:-len("/logs")] if is_logs else rest)
+            if unit not in entries:
+                self._json(404, {"error": "not_configured",
+                                 "message": "設定済みサービスでは"
+                                            "ありません"})
+                return
+            if is_logs:
+                raw = service_logs(unit, min(lines, 500))
+                self._json(200, {
+                    "id": unit, "source": "journal",
+                    "lines": filter_lines(raw, search),
+                    "total": len(raw)})
+                return
+            detail = unit_detail(unit)
+            entry = entries[unit]
+            expected = entry.get("expected", "running")
+            category = ("stopped" if expected == "stopped"
+                        else categorize(unit, entry.get("label", "")))
+            self._json(200, {
+                "kind": "unit", "id": unit,
+                "label": entry.get("label") or unit,
+                "category": category,
+                "category_label": CATEGORY_LABELS.get(
+                    category, category),
+                "expected": expected,
+                "ok": (detail["active_state"] == "inactive"
+                       if expected == "stopped"
+                       else detail["active_state"] == "active"),
+                "protected": unit in ("serverportal.service",
+                                      "tailscaled.service"),
+                "detail": detail,
+                "config_locations": config_locations(detail),
+                "guard_checks": related_guard_checks(checks, unit=unit),
+                "allow_actions": bool(app.cfg.get("allow_actions")),
+            })
+
+
+        # 🤖 Bot 設定の保存（確認＋再認証＋監査＋自動ロールバック）
+        def _handle_bot_settings_post(self, path: str) -> None:
+            if not self._require_auth():
+                return
+            client = self.client_address[0] if self.client_address else ""
+            if not self._csrf_ok():
+                self._json(403, {"error": "csrf",
+                                 "message": "CSRF トークンが不正です"})
+                return
+            body = self._read_body()
+            if body is None:
+                self._json(413, {"error": "too_large",
+                                 "message": "リクエストが大きすぎます"})
+                return
+            try:
+                payload = json.loads(body.decode("utf-8", "replace")
+                                     or "{}")
+                if not isinstance(payload, dict):
+                    payload = {}
+            except ValueError:
+                payload = {}
+            if payload.get("confirm") is not True:
+                self._json(400, {"error": "confirm_required",
+                                 "message": "confirm: true が必要です"})
+                return
+            changes = payload.get("changes")
+            if not isinstance(changes, dict) or not changes:
+                self._json(400, {"error": "invalid_changes",
+                                 "message": "changes が必要です"})
+                return
+            rest = path[len("/api/v1/bots/"):-len("/settings")]
+            is_pm2 = rest.startswith("pm2/")
+            target = unquote(rest[len("pm2/"):] if is_pm2 else rest)
+            if not is_pm2 and target not in {
+                    e["unit"] for e in app.service_settings()}:
+                self._json(404, {"error": "not_configured",
+                                 "message": "設定済みサービスでは"
+                                            "ありません"})
+                return
+            if target in ("serverportal.service",
+                          "tailscaled.service"):
+                self._json(403, {"error": "protected_unit",
+                                 "message": "操作できません"})
+                return
+            if not self._require_reauth():
+                app.audit({"event": "bot_settings_denied",
+                           "target": target, "client": client,
+                           "reason": "reauth"})
+                return
+            try:
+                if is_pm2:
+                    result = apply_pm2_settings(target, changes)
+                else:
+                    result = apply_unit_settings(target, changes)
+            except SettingsError as exc:
+                app.audit({"event": "bot_settings_denied",
+                           "target": target, "client": client,
+                           "reason": str(exc)[:200]})
+                self._json(400, {"error": "settings_error",
+                                 "message": str(exc)})
+                return
+            app.audit({"event": "bot_settings", "target": target,
+                       "client": client,
+                       "changed": result.get("changed", []),
+                       "ok": result.get("ok"),
+                       "rolled_back": result.get("rolled_back")})
+            self._json(200, result)
+
+        # 🤖 pm2 プロセス操作（確認＋再認証＋監査必須）
+        def _handle_pm2_action(self, path: str) -> None:
+            if not self._require_auth():
+                return
+            name = unquote(path[len("/api/v1/bots/pm2/"):-len("/action")])
+            client = self.client_address[0] if self.client_address else ""
+            if not app.cfg.get("allow_actions"):
+                app.audit({"event": "pm2_action_denied", "name": name,
+                           "client": client, "reason": "disabled"})
+                self._json(403, {"error": "actions_disabled",
+                                 "message": "サービス操作は無効です"})
+                return
+            if not self._csrf_ok():
+                app.audit({"event": "pm2_action_denied", "name": name,
+                           "client": client, "reason": "csrf"})
+                self._json(403, {"error": "csrf",
+                                 "message": "CSRF トークンが不正です"})
+                return
+            body = self._read_body()
+            if body is None:
+                self._json(413, {"error": "too_large",
+                                 "message": "リクエストが大きすぎます"})
+                return
+            try:
+                payload = json.loads(body.decode("utf-8", "replace")
+                                     or "{}")
+                if not isinstance(payload, dict):
+                    payload = {}
+            except ValueError:
+                payload = {}
+            action = str(payload.get("action", ""))
+            if payload.get("confirm") is not True:
+                self._json(400, {"error": "confirm_required",
+                                 "message": "confirm: true が必要です"})
+                return
+            if action not in ("start", "stop", "restart"):
+                self._json(400, {"error": "invalid_action",
+                                 "message": "操作は start/stop/restart"
+                                            " のみです"})
+                return
+            if not self._require_reauth():
+                app.audit({"event": "pm2_action_denied", "name": name,
+                           "client": client, "reason": "reauth"})
+                return
+            success, message = pm2_action(name, action)
+            app.audit({"event": "pm2_action", "name": name,
+                       "action": action, "client": client,
+                       "success": success})
+            self._json(200 if success else 502,
+                       {"ok": success, "message": message})
+
         def _handle_action(self, path: str) -> None:
             if not self._require_auth():
                 return
@@ -1351,6 +1660,11 @@ def make_handler(app: PortalApp) -> type[BaseHTTPRequestHandler]:
             if action not in ("start", "stop", "restart"):
                 self._json(400, {"error": "invalid_action",
                                  "message": "操作は start/stop/restart のみです"})
+                return
+            # 🔐 Bot 操作はパスワード再認証必須（5 分有効）
+            if not self._require_reauth():
+                app.audit({"event": "action_denied", "unit": unit,
+                           "client": client, "reason": "reauth"})
                 return
             # 🔐 意図的停止サービスは起動させず、自滅操作も塞ぐ
             if entries[unit].get("expected") == "stopped" \

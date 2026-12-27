@@ -6,6 +6,7 @@ Standalone server monitoring tools you can install, configure, update,
 recover, and operate yourself, with no AI agent (including Muse) or
 external SaaS required.
 
+- Bot console tab: per-bot status, logs, guarded actions, and whitelist-only settings editing with backup, restart, verification, and automatic rollback.
 - **ServerGuard**: A CLI tool for periodic checks, failure confirmation,
   actions (opt-in), and webhook notifications. Fully self-contained.
 - **ServerPortal**: A portal for viewing server status in a browser.

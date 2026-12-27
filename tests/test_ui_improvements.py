@@ -180,7 +180,7 @@ class UiImprovementsTest(unittest.TestCase):
         self.assertIn("e.status !== 403", INDEX_HTML)
         self.assertIn("await requestReauth();", INDEX_HTML)
         # 💡 定義1件＋ターミナル作成/再接続・電源2件・完全削除・Docker操作
-        self.assertEqual(INDEX_HTML.count("apiJsonWithReauth("), 7)
+        self.assertEqual(INDEX_HTML.count("apiJsonWithReauth("), 10)
         self.assertIn(
             'apiJsonWithReauth("/api/v1/terminal/sessions", size)',
             INDEX_HTML)
