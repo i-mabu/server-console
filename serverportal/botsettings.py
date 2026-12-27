@@ -644,7 +644,7 @@ def _verify_unit(unit: str, store_path: str,
         if "コマンドを同期しました" in line or "が起動しました" in line:
             sync_ok = True
     heartbeat_after = None
-    if store_path and heartbeat_before is not None:
+    if store_path and heartbeat_before is not None and not sync_ok:
         wait_until = time.time() + 25
         while time.time() < wait_until:
             heartbeat_after = heartbeat_count(store_path)
