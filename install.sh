@@ -48,7 +48,7 @@ else
   done
 fi
 run cp -R "$SRC_DIR/config" "$SRC_DIR/deploy" "$SRC_DIR/docs" "$PREFIX/"
-run cp "$SRC_DIR/README.md" "$SRC_DIR/SECURITY.md" "$SRC_DIR/LICENSE" \
+run cp "$SRC_DIR/README.md" "$SRC_DIR/README.en.md" "$SRC_DIR/SECURITY.md" "$SRC_DIR/LICENSE" \
   "$SRC_DIR/CHANGELOG.md" "$PREFIX/"
 
 # ⚙️ 設定配置（既存は上書きしない）
