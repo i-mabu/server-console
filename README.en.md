@@ -312,7 +312,7 @@ max_delay_minutes = 1440
   implemented because a VPS might never come back.
 
 See [docs/config.md](docs/config.md) for configuration details and
-[SECURITY.md](SECURITY.md) for the risk analysis.
+[SECURITY.en.md](SECURITY.en.md) for the risk analysis.
 
 ### API
 
@@ -422,7 +422,7 @@ Logs: `journalctl -u serverportal.service -n 100`,
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for details. Key points:
+See [SECURITY.en.md](SECURITY.en.md) for details. Key points:
 
 - Loopback-only by default, dangerous operations opt-in, fail-closed.
 - For external exposure, terminate TLS at a reverse proxy and keep

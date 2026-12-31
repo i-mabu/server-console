@@ -3,7 +3,7 @@
 
 第三者依存を足す場合は、宣言の固定・requirements.lock.txt・
 ロック一致インストール・CI依存監査を同じ変更で入れて、この検査を
-一致検査へ置き換えてください（CONTRIBUTING.ja.md参照）。
+一致検査へ置き換えてください（CONTRIBUTING.md参照）。
 """
 
 from __future__ import annotations

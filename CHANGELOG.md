@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- CONTRIBUTING・SECURITYを日本語正本化し（日本語 `*.md`／英語 `*.en.md`）、言語切替リンクと参照を更新した。`install.sh` の配置対象へ `SECURITY.en.md` を追加した。
+
 - ドキュメント構成を最適化: 日本語READMEを正本（`README.md`）とし、英語版を `README.en.md` へ移した（言語切替リンクと参照を更新）。
 
 - 依存関係の不安定化を防ぐ機構をそろえた（第三者依存なしの前提をCI検査 `scripts/check_dependencies.py` で固定、DependabotのActionsをminor/patchグループ化・major分離へ統一、更新・戻し手順の文書化）。本番反映は含まない
