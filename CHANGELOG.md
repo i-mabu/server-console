@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 構成最適化: 巨大化した `serverportal/web.py`（約101KB）を関心ごとの `web_head` / `web_style` / `web_markup` / `web_script_core` / `web_script_power` / `web_script_terminal` / `web_script_files` / `web_login` へ分割し、`web.py` は連結するだけにした。配信するHTMLは分割前と完全一致（テスト197件通過）。
+
 - CONTRIBUTING・SECURITYを日本語正本化し（日本語 `*.md`／英語 `*.en.md`）、言語切替リンクと参照を更新した。`install.sh` の配置対象へ `SECURITY.en.md` を追加した。
 
 - ドキュメント構成を最適化: 日本語READMEを正本（`README.md`）とし、英語版を `README.en.md` へ移した（言語切替リンクと参照を更新）。
